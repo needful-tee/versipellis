@@ -38,6 +38,8 @@ var webFiles embed.FS
 
 // resultPage is the parsed template of the OAuth callback's response, with its CSS and favicon already inlined,
 // because the webhook shuts down right after the flow completes, so the browser can't fetch them separately.
+// It's initialized eagerly, so broken embedded files fail at startup, not in a callback handler
+// (a panic would prevent it from reporting the flow's result, and the flow would wait forever).
 var resultPage = newResultPage()
 
 func newResultPage() *pageTemplate {
@@ -94,4 +96,12 @@ func mustRead(name string) []byte {
 		panic(err)
 	}
 	return b
+}
+
+// serveFavicon serves the embedded favicon to browsers that request it regardless of the result page's inline icon
+// (e.g., before the page loads), instead of letting the request reach the callback handler as an invalid callback.
+func serveFavicon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/x-icon")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeFileFS(w, r, webFiles, "web/favicon.ico")
 }

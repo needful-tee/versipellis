@@ -42,7 +42,7 @@ func (c *Config) newOAuthWebhook(ctx context.Context, addr string) *oauthWebhook
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", w.exchangeHandler(ctx, c))
-	mux.HandleFunc("GET /favicon.ico", http.NotFound)
+	mux.HandleFunc("GET /favicon.ico", serveFavicon)
 	w.Handler = mux
 
 	return w
