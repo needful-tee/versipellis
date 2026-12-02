@@ -55,33 +55,33 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			slog.Warn("failed to parse OAuth callback request", slog.Any("error", err))
-			respondToUser(w, http.StatusBadRequest, "error: The callback is invalid")
+			respondToUser(w, http.StatusBadRequest, flowError, "The callback is invalid.")
 			return
 		}
 
 		state := r.FormValue("state")
 		if state == "" {
 			slog.Warn("missing state in OAuth callback request")
-			respondToUser(w, http.StatusBadRequest, "error: The callback is invalid")
+			respondToUser(w, http.StatusBadRequest, flowError, "The callback is invalid.")
 			return
 		}
 		if state != expectedState {
 			slog.Warn("incorrect state in OAuth callback request")
-			respondToUser(w, http.StatusBadRequest, "error: The callback is invalid")
+			respondToUser(w, http.StatusBadRequest, flowError, "The callback is invalid.")
 			return
 		}
 
 		// After the state check, to prevent denial-of-service attacks.
 		if !ow.tryClaim() {
 			slog.Warn("ignoring duplicate or late OAuth callback request")
-			respondToUser(w, http.StatusConflict, "error: The flow is already complete")
+			respondToUser(w, http.StatusConflict, flowError, "The flow is already complete.")
 			return
 		}
 		if errMsg := r.FormValue("error"); errMsg != "" {
 			slog.Warn("OAuth callback returned an error", slog.String("error", errMsg),
 				slog.String("description", r.FormValue("error_description")), slog.String("uri", r.FormValue("error_uri")),
 			)
-			respondToUser(w, http.StatusBadRequest, "failed: The identity provider reported an error")
+			respondToUser(w, http.StatusBadRequest, flowFailed, "The identity provider reported an error.")
 			ow.result <- false
 			return
 		}
@@ -89,7 +89,7 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 		code := r.FormValue("code")
 		if code == "" {
 			slog.Warn("missing code in OAuth callback request")
-			respondToUser(w, http.StatusBadRequest, "failed: The identity provider did not return an authorization code")
+			respondToUser(w, http.StatusBadRequest, flowFailed, "The identity provider did not return an authorization code.")
 			ow.result <- false
 			return
 		}
@@ -110,7 +110,7 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 				status = http.StatusGatewayTimeout
 			}
 			slog.Warn("failed to exchange OAuth code into token", slog.Any("error", err))
-			respondToUser(w, status, "failed: The identity provider did not return an access token")
+			respondToUser(w, status, flowFailed, "The identity provider did not return an access token.")
 			ow.result <- false
 			return
 		}
@@ -123,16 +123,9 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 		// Same as above, the [oauth2.TokenSource] in [newSharedTokenSource] requires a long-lived
 		// context that includes an embedded [http.Client] value under the [oauth2.HTTPClient] key.
 		cfg.oauthTokenSrc = newSharedTokenSource(cfg.oauthConfig.TokenSource(ctx, token), token)
-		respondToUser(w, http.StatusOK, "success: You can close this browser window now")
+		respondToUser(w, http.StatusOK, flowSuccess, "Versipellis received an access token.")
 		ow.result <- true
 	}
-}
-
-func respondToUser(w http.ResponseWriter, status int, msg string) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_, _ = fmt.Fprintf(w, "OAuth flow %s.\n", msg)
 }
 
 // tryClaim reports whether the caller is the first to claim the flow, so it's the only one that may complete it:

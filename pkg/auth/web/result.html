@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Versipellis - {{.Result}}</title>
+    <link rel="icon" href="{{.Favicon}}">
+    <style>{{.CSS}}</style>
+</head>
+
+<body>
+    <main class="card {{if .Success}}success{{else}}failure{{end}}">
+        <h1>OAuth Flow {{.Result}}</h1>
+        <p>{{.Message}}</p>
+        {{- if not .Success}}
+        <p>See the log for details.</p>
+        {{- end}}
+        <p class="hint">You can close this browser window now.</p>
+    </main>
+    <footer class="brand">Versipellis</footer>
+</body>
+
+</html>
