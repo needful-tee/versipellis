@@ -129,7 +129,9 @@ It is entirely optional, but some fields may be required in some use-cases.
 > must start with `"https://"` (unless both use a loopback address). This usually means you
 > need a trusted [TLS termination proxy](https://en.wikipedia.org/wiki/TLS_termination_proxy),
 > a.k.a. a reverse tunnel, such as [ngrok](https://ngrok.com/docs/share-localhost/quickstart),
-> [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/), etc.
+> [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/),
+> etc. This proxy must not modify the callback URL's path, because the callback listener redirects the browser
+> to its own result pages (`/success`, `/failed`, or `/error`).
 
 - Required when `oauth_grant_type = "authorization_code"`
 - Examples:
