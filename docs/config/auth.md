@@ -131,7 +131,7 @@ It is entirely optional, but some fields may be required in some use-cases.
 > a.k.a. a reverse tunnel, such as [ngrok](https://ngrok.com/docs/share-localhost/quickstart),
 > [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/),
 > etc. This proxy must forward all the paths on the callback URL's host unchanged, because the callback
-> listener redirects the browser to its own local result pages (`/success`, `/failed`, or `/error`).
+> listener redirects the browser to its own result pages (`/success`, `/failed`, or `/error`).
 
 - Required when `oauth_grant_type = "authorization_code"`
 - Examples:
