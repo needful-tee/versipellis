@@ -19,19 +19,20 @@ func TestRespondToUser(t *testing.T) {
 	tests := []struct {
 		name      string
 		status    int
-		result    string
+		title     string
 		wantClass string
 	}{
-		{name: "success", status: http.StatusOK, result: flowSuccess, wantClass: "success"},
-		{name: "failed", status: http.StatusBadGateway, result: flowFailed, wantClass: "failure"},
-		{name: "error", status: http.StatusConflict, result: flowError, wantClass: "failure"},
+		{"success", http.StatusOK, successTitle, "success"},
+		{"failed", http.StatusBadGateway, failedTitle, "failure"},
+		{"error", http.StatusConflict, errorTitle, "failure"},
+		{"mark_follows_title_not_status", http.StatusOK, failedTitle, "failure"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			rec := httptest.NewRecorder()
-			respondToUser(rec, tt.status, tt.result, "Test message.")
+			respondToUser(rec, tt.status, tt.title, "Test message.")
 
 			if rec.Code != tt.status {
 				t.Errorf("status = %d, want %d", rec.Code, tt.status)

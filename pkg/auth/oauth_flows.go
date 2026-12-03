@@ -28,8 +28,9 @@ const (
 	// finish, before forcefully closing the connection. It's intentionally short and not configurable.
 	RequestTimeout = 5 * time.Second
 
-	// ShutdownTimeout is the maximum amount of time to wait for the OAuth callback webhook to
-	// finish sending its response to the user's browser, before forcefully closing the connection.
+	// ShutdownTimeout is the maximum amount of time to wait for the user's browser to load the flow's
+	// result page, after the OAuth callback webhook redirects it there, and then (separately) for the
+	// webhook to finish sending its responses to the browser, before forcefully closing the connections.
 	ShutdownTimeout = time.Second
 )
 
@@ -139,7 +140,16 @@ func (ow *oauthWebhook) wait() error {
 
 // shutdown shuts down the webhook gracefully, so the browser receives the callback's response instead
 // of a connection error, and forcefully closes the remaining connections after [ShutdownTimeout].
+// If a callback completed the flow, it first waits (up to [ShutdownTimeout]) for the browser to
+// follow its redirection and load the result page, which would otherwise race the shutdown.
 func (ow *oauthWebhook) shutdown(ctx context.Context) {
+	if ow.outcome.Load() != nil {
+		select {
+		case <-ow.shown:
+		case <-time.After(ShutdownTimeout):
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
 	defer cancel()
 

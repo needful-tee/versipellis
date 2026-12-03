@@ -119,6 +119,8 @@ It is entirely optional, but some fields may be required in some use-cases.
 - Required when `oauth_grant_type = "authorization_code"`
 - Must start with `"https://"` (based on, but stricter than, [RFC 6749 §3.1.2.1](https://datatracker.ietf.org/doc/html/rfc6749#section-3.1.2.1))  
   unless the host is loopback (`localhost`, `127.0.0.0/8`, or `[::1]`)
+- The path must not be `/success`, `/failed`, `/error`, or `/favicon.ico`  
+  (which are reserved for the callback webhook's own pages)
 
 `oauth_callback_address` - local TCP address to receive Authorization Code callbacks
 

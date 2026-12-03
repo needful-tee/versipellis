@@ -13,10 +13,33 @@ import (
 )
 
 const (
-	flowSuccess = "Success"
-	flowFailed  = "Failed"
-	flowError   = "Error"
+	successTitle = "Success"
+	failedTitle  = "Failed"
+	errorTitle   = "Error"
+
+	// URL paths of the result pages that the callback handler redirects the browser to, so its address bar doesn't
+	// show the callback's parameters (e.g., the authorization code, or the identity provider's error details).
+	successPath = "/success"
+	failedPath  = "/failed"
+	errorPath   = "/error"
+
+	faviconPath = "/favicon.ico"
+
+	// Messages for the user in the flow's outcome.
+	msgSuccess       = "Versipellis received an access token"
+	msgProviderError = "The identity provider reported an error"
+	msgNoAuthCode    = "The identity provider did not return an authorization code"
+	msgNoAccessToken = "The identity provider did not return an access token"
+
+	// Messages for the user in the "msg" parameter of [errorPath], and their maximum allowed length.
+	msgInvalidCallback = "The callback is invalid"
+	msgFlowComplete    = "The flow is already complete"
+
+	maxMsgLen = max(len(msgInvalidCallback), len(msgFlowComplete))
 )
+
+// reservedPaths are the callback webhook's own pages, which callbacks are not allowed to use.
+var reservedPaths = []string{successPath, failedPath, errorPath, faviconPath}
 
 type pageTemplate struct {
 	favicon template.URL
@@ -63,13 +86,71 @@ func newResultPage() *pageTemplate {
 	}
 }
 
+func mustRead(name string) []byte {
+	b, err := webFiles.ReadFile(name)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// resultHandler serves all the result pages ([successPath], [failedPath], and [errorPath]): what they show
+// depends on the message in the request's query and on the flow's outcome, not on the requested path.
+func (ow *oauthWebhook) resultHandler(w http.ResponseWriter, r *http.Request) {
+	o := ow.outcome.Load()
+	msg := userMessage(r)
+	title := failedTitle
+
+	// A page that no callback redirected to (e.g., one that the user
+	// opened on their own, or a link with an invalid message).
+	if o == nil && msg == "" {
+		respondToUser(w, http.StatusNotFound, errorTitle, "The page was not found.")
+		return
+	}
+
+	// Rejection by us of the callback request redirected from the identity provider,
+	// even after the flow completed (e.g., a duplicate callback).
+	if msg != "" {
+		title = errorTitle
+		o = &flowOutcome{status: http.StatusBadRequest, msg: msg}
+	}
+	if o.msg == msgFlowComplete {
+		o.status = http.StatusConflict
+	}
+
+	// Result of our exchange request to the identity provider.
+	if o.status == http.StatusOK {
+		title = successTitle
+	}
+
+	respondToUser(w, o.status, title, o.msg+".")
+	if title != errorTitle {
+		ow.shownOnce.Do(func() { close(ow.shown) })
+	}
+}
+
+// userMessage returns the URL-decoded message from the request's query, if it's valid: a non-empty
+// string of up to [maxMsgLen] printable ASCII characters. The result page escapes any markup.
+func userMessage(r *http.Request) string {
+	msg := r.URL.Query().Get("msg")
+	if msg == "" || len(msg) > maxMsgLen {
+		return ""
+	}
+	for i := range len(msg) {
+		if msg[i] < ' ' || msg[i] > '~' {
+			return ""
+		}
+	}
+	return msg
+}
+
 func respondToUser(w http.ResponseWriter, status int, result, msg string) {
 	payload := new(bytes.Buffer)
 	contentType := "text/html; charset=utf-8"
 	err := resultPage.html.Execute(payload, pageData{
 		Result:  result,
 		Message: msg,
-		Success: result == flowSuccess,
+		Success: result == successTitle,
 		Favicon: resultPage.favicon,
 		CSS:     resultPage.css,
 	})
@@ -82,20 +163,12 @@ func respondToUser(w http.ResponseWriter, status int, result, msg string) {
 
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", resultPage.csp)
-	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", resultPage.csp)
 
 	w.WriteHeader(status)
 	_, _ = payload.WriteTo(w)
-}
-
-func mustRead(name string) []byte {
-	b, err := webFiles.ReadFile(name)
-	if err != nil {
-		panic(err)
-	}
-	return b
 }
 
 // serveFavicon serves the embedded favicon to browsers that request it regardless of the result page's inline icon

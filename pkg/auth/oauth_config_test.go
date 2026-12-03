@@ -38,6 +38,39 @@ func TestCheckOAuthURL(t *testing.T) {
 	}
 }
 
+func TestCheckCallbackPath(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		url     string
+		wantErr bool
+	}{
+		{name: "empty_optional_url", url: ""},
+		{name: "no_path", url: "http://localhost:8080"},
+		{name: "root", url: "http://localhost:8080/"},
+		{name: "callback", url: "http://localhost:8080/callback"},
+		{name: "reserved_name_in_subpath", url: "http://localhost:8080/oauth/success"},
+		{name: "reserved_name_with_trailing_slash", url: "http://localhost:8080/success/"},
+		{name: "reserved_name_in_other_case", url: "http://localhost:8080/Success"},
+		{name: "success", url: "http://localhost:8080/success", wantErr: true},
+		{name: "failed", url: "https://example.com/failed?x=1", wantErr: true},
+		{name: "error", url: "http://localhost:8080/error", wantErr: true},
+		{name: "favicon", url: "http://localhost:8080/favicon.ico", wantErr: true},
+		{name: "unclean_path", url: "http://localhost:8080//oauth/../success", wantErr: true},
+		{name: "escaped_path", url: "http://localhost:8080/succes%73", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := checkCallbackPath(tt.url); (err != nil) != tt.wantErr {
+				t.Fatalf("checkCallbackPath(%q) error = %v, wantErr %v", tt.url, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestParseOAuthScopes(t *testing.T) {
 	t.Parallel()
 

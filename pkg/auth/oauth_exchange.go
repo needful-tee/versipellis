@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"uuid"
@@ -21,12 +22,23 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// flowOutcome is what the handler that claimed the flow records about its result, before redirecting
+// the browser. Its message is for the user, so the result page doesn't need to get it from its URL.
+type flowOutcome struct {
+	status int
+	msg    string
+}
+
 // oauthWebhook is a short-lived HTTP server for the redirected callback phase in OAuth Authorization Code flows.
 type oauthWebhook struct {
 	http.Server
 
 	claimed atomic.Bool
 	result  chan bool // Buffered, and receives at most one result: from the handler that claimed the flow.
+
+	outcome   atomic.Pointer[flowOutcome] // Set by the handler that claimed the flow.
+	shown     chan struct{}               // Closed when the browser loads the flow's result page.
+	shownOnce sync.Once
 }
 
 func (c *Config) newOAuthWebhook(ctx context.Context, addr string) *oauthWebhook {
@@ -38,11 +50,15 @@ func (c *Config) newOAuthWebhook(ctx context.Context, addr string) *oauthWebhook
 		ErrorLog:     slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 
 		result: make(chan bool, 1),
+		shown:  make(chan struct{}),
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", w.exchangeHandler(ctx, c))
-	mux.HandleFunc("GET /favicon.ico", serveFavicon)
+	mux.HandleFunc("GET "+successPath, w.resultHandler)
+	mux.HandleFunc("GET "+failedPath, w.resultHandler)
+	mux.HandleFunc("GET "+errorPath, w.resultHandler)
+	mux.HandleFunc("GET "+faviconPath, serveFavicon)
 	w.Handler = mux
 
 	return w
@@ -55,42 +71,40 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			slog.Warn("failed to parse OAuth callback request", slog.Any("error", err))
-			respondToUser(w, http.StatusBadRequest, flowError, "The callback is invalid.")
+			redirectBrowserOnError(w, r, msgInvalidCallback)
 			return
 		}
 
 		state := r.FormValue("state")
 		if state == "" {
 			slog.Warn("missing state in OAuth callback request")
-			respondToUser(w, http.StatusBadRequest, flowError, "The callback is invalid.")
+			redirectBrowserOnError(w, r, msgInvalidCallback)
 			return
 		}
 		if state != expectedState {
 			slog.Warn("incorrect state in OAuth callback request")
-			respondToUser(w, http.StatusBadRequest, flowError, "The callback is invalid.")
+			redirectBrowserOnError(w, r, msgInvalidCallback)
 			return
 		}
 
 		// After the state check, to prevent denial-of-service attacks.
 		if !ow.tryClaim() {
 			slog.Warn("ignoring duplicate or late OAuth callback request")
-			respondToUser(w, http.StatusConflict, flowError, "The flow is already complete.")
+			redirectBrowserOnError(w, r, msgFlowComplete)
 			return
 		}
 		if errMsg := r.FormValue("error"); errMsg != "" {
 			slog.Warn("OAuth callback returned an error", slog.String("error", errMsg),
 				slog.String("description", r.FormValue("error_description")), slog.String("uri", r.FormValue("error_uri")),
 			)
-			respondToUser(w, http.StatusBadRequest, flowFailed, "The identity provider reported an error.")
-			ow.result <- false
+			ow.redirectBrowserOnFailure(w, r, http.StatusBadRequest, msgProviderError)
 			return
 		}
 
 		code := r.FormValue("code")
 		if code == "" {
 			slog.Warn("missing code in OAuth callback request")
-			respondToUser(w, http.StatusBadRequest, flowFailed, "The identity provider did not return an authorization code.")
-			ow.result <- false
+			ow.redirectBrowserOnFailure(w, r, http.StatusBadRequest, msgNoAuthCode)
 			return
 		}
 		opts := make([]oauth2.AuthCodeOption, 0, 1)
@@ -110,8 +124,7 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 				status = http.StatusGatewayTimeout
 			}
 			slog.Warn("failed to exchange OAuth code into token", slog.Any("error", err))
-			respondToUser(w, status, flowFailed, "The identity provider did not return an access token.")
-			ow.result <- false
+			ow.redirectBrowserOnFailure(w, r, status, msgNoAccessToken)
 			return
 		}
 		if token.RefreshToken == "" && !token.Expiry.IsZero() {
@@ -123,9 +136,39 @@ func (ow *oauthWebhook) exchangeHandler(ctx context.Context, cfg *Config) http.H
 		// Same as above, the [oauth2.TokenSource] in [newSharedTokenSource] requires a long-lived
 		// context that includes an embedded [http.Client] value under the [oauth2.HTTPClient] key.
 		cfg.oauthTokenSrc = newSharedTokenSource(cfg.oauthConfig.TokenSource(ctx, token), token)
-		respondToUser(w, http.StatusOK, flowSuccess, "Versipellis received an access token.")
-		ow.result <- true
+		ow.redirectBrowserOnSuccess(w, r)
 	}
+}
+
+// redirectBrowserOnError redirects the browser to [errorPath] with the given message, for callbacks
+// that the handler rejects without affecting the flow (so any handler may call it, any number of times).
+func redirectBrowserOnError(w http.ResponseWriter, r *http.Request, msg string) {
+	redirectBrowserToResult(w, r, fmt.Sprintf("%s?%s", errorPath, url.Values{"msg": {msg}}.Encode()))
+}
+
+// redirectBrowserOnFailure completes the flow with a failure: it records the outcome before
+// redirecting the browser to [failedPath], so the page can show it, then reports the result.
+// Only the handler that claimed the flow may call it or [oauthWebhook.redirectBrowserOnSuccess],
+// and only once: [oauthWebhook.result] holds only one result, so another call would block.
+func (ow *oauthWebhook) redirectBrowserOnFailure(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	ow.outcome.Store(&flowOutcome{status: status, msg: msg})
+	redirectBrowserToResult(w, r, failedPath)
+	ow.result <- false
+}
+
+// redirectBrowserOnSuccess completes the flow with a success, similar to [oauthWebhook.redirectBrowserOnFailure].
+func (ow *oauthWebhook) redirectBrowserOnSuccess(w http.ResponseWriter, r *http.Request) {
+	ow.outcome.Store(&flowOutcome{status: http.StatusOK, msg: msgSuccess})
+	redirectBrowserToResult(w, r, successPath)
+	ow.result <- true
+}
+
+// redirectBrowserToResult redirects the browser to a result page, so it doesn't keep
+// the callback's parameters in its address bar, or send them in the Referer header.
+func redirectBrowserToResult(w http.ResponseWriter, r *http.Request, path string) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
 // tryClaim reports whether the caller is the first to claim the flow, so it's the only one that may complete it:

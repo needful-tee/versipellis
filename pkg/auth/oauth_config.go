@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"unicode"
@@ -187,6 +188,9 @@ func (c *Config) checkOAuthConfig(name string) error {
 	if err := checkOAuthURL(c.oauthConfig.RedirectURL, "callback"); err != nil {
 		return err
 	}
+	if err := checkCallbackPath(c.oauthConfig.RedirectURL); err != nil {
+		return err
+	}
 	return checkOAuthURL(c.oauthConfig.Endpoint.TokenURL, "token")
 }
 
@@ -211,6 +215,24 @@ func isLoopback(host string) bool {
 	}
 	ip, err := netip.ParseAddr(host)
 	return err == nil && ip.IsLoopback()
+}
+
+// checkCallbackPath rejects callback URLs whose path the webhook reserves for its own pages, because callbacks
+// to it would never reach the callback handler, so the flow would only fail after [CallbackTimeout]. It cleans
+// the path like [http.ServeMux] does (which redirects to the clean path), so equivalent paths are rejected too.
+func checkCallbackPath(rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Path == "" {
+		return nil //nolint:nilerr // Invalid URLs are reported by [checkOAuthURL].
+	}
+	p := path.Clean(u.Path)
+	if strings.HasSuffix(u.Path, "/") && p != "/" {
+		p += "/" // Like [http.ServeMux], keep the trailing slash, which makes it a different path.
+	}
+	if slices.Contains(reservedPaths, p) {
+		return fmt.Errorf("invalid OAuth callback URL: path %q is reserved for the callback webhook's own pages", u.Path)
+	}
+	return nil
 }
 
 func parseOAuthScopes(cfg map[string]any, name string) ([]string, error) {
