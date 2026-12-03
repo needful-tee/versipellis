@@ -1010,6 +1010,19 @@ func TestParseConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "reserved_callback_path",
+			cfg: map[string]any{
+				"type":                   "oauth",
+				"oauth_client_id":        "id",
+				"oauth_pkce":             true,
+				"oauth_auth_url":         testAuthURL,
+				"oauth_callback_url":     "http://" + testCallbackAddr + successPath,
+				"oauth_callback_address": testCallbackAddr,
+				"oauth_token_url":        testTokenURL,
+			},
+			wantErr: true,
+		},
+		{
 			name: "invalid_token_url",
 			cfg: map[string]any{
 				"type":                "oauth",

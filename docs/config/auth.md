@@ -119,6 +119,8 @@ It is entirely optional, but some fields may be required in some use-cases.
 - Required when `oauth_grant_type = "authorization_code"`
 - Must start with `"https://"` (based on, but stricter than, [RFC 6749 §3.1.2.1](https://datatracker.ietf.org/doc/html/rfc6749#section-3.1.2.1))  
   unless the host is loopback (`localhost`, `127.0.0.0/8`, or `[::1]`)
+- The path must not be `/success`, `/failed`, `/error`, or `/favicon.ico`  
+  (which are reserved for the callback webhook's own pages)
 
 `oauth_callback_address` - local TCP address to receive Authorization Code callbacks
 
@@ -127,7 +129,9 @@ It is entirely optional, but some fields may be required in some use-cases.
 > must start with `"https://"` (unless both use a loopback address). This usually means you
 > need a trusted [TLS termination proxy](https://en.wikipedia.org/wiki/TLS_termination_proxy),
 > a.k.a. a reverse tunnel, such as [ngrok](https://ngrok.com/docs/share-localhost/quickstart),
-> [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/), etc.
+> [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/),
+> etc. This proxy must forward all the paths on the callback URL's host unchanged, because the callback
+> listener redirects the browser to its own result pages (`/success`, `/failed`, or `/error`).
 
 - Required when `oauth_grant_type = "authorization_code"`
 - Examples:

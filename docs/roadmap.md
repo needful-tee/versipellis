@@ -4,7 +4,7 @@ This is the high-level plan for features that are expected to be released within
 
 ## 0-3 Months
 
-1. Data collection from MongoDB (+ general support for BSON)
+1. Implement configurable HTTP pagination
 
 2. Respect rate-limiting responses from HTTP servers (425, 429, 503)
 

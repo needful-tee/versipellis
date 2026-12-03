@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -651,16 +652,18 @@ func fakeUserAgent(
 			defer resp.Body.Close()
 
 			body, err := io.ReadAll(resp.Body)
-			callbackResp <- callbackResponse{status: resp.StatusCode, body: string(body), err: err}
+			callbackResp <- callbackResponse{status: resp.StatusCode, body: string(body), url: resp.Request.URL, err: err}
 		}()
 		return openErr
 	}
 }
 
-// callbackResponse is the OAuth callback webhook's response to the browser, as received by [fakeUserAgent].
+// callbackResponse is the OAuth callback webhook's response to the browser, as received by [fakeUserAgent]
+// after following redirections, and the URL that it was received from (shown in the browser's address bar).
 type callbackResponse struct {
 	status int
 	body   string
+	url    *url.URL
 	err    error
 }
 
@@ -779,7 +782,12 @@ func TestConfigDoInitialOAuthFlowAuthorizationCode(t *testing.T) {
 				t.Fatalf("Config.DoInitialOAuthFlow() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
-			// What the user sees in the browser.
+			// What the user sees in the browser, which must be the result page (even though the flow shuts
+			// down the webhook right after the callback), not the callback's parameters in the address bar.
+			wantPage := successPath
+			if tt.wantErr {
+				wantPage = failedPath
+			}
 			select {
 			case got := <-callbackResp:
 				switch {
@@ -789,6 +797,8 @@ func TestConfigDoInitialOAuthFlowAuthorizationCode(t *testing.T) {
 					t.Errorf("OAuth callback response status = %d, want %d", got.status, tt.wantCallback)
 				case got.body == "":
 					t.Error("OAuth callback response body is empty, want a message for the user")
+				case got.url.Path != wantPage || got.url.RawQuery != "":
+					t.Errorf("OAuth callback response URL = %q, want path %q without parameters", got.url, wantPage)
 				}
 			case <-time.After(RequestTimeout):
 				t.Fatal("OAuth callback response never arrived")
@@ -1080,6 +1090,49 @@ func TestOAuthWebhookShutdownForcesClose(t *testing.T) {
 		}
 		close(release)
 	})
+}
+
+// After a callback completes the flow, the shutdown waits for the browser to load the result page that the callback
+// redirected it to, but only up to [ShutdownTimeout], in case the browser never follows the redirection.
+func TestOAuthWebhookShutdownWaitsForResultPage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		completed   bool
+		pageDelay   *time.Duration // Before the browser loads the result page. Nil means it never does.
+		wantElapsed time.Duration
+	}{
+		{name: "timed_out_flow", wantElapsed: 0},
+		{name: "page_loaded", completed: true, pageDelay: new(100 * time.Millisecond), wantElapsed: 100 * time.Millisecond},
+		{name: "page_never_loaded", completed: true, wantElapsed: ShutdownTimeout},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				ow := (&Config{}).newOAuthWebhook(t.Context(), testCallbackAddr)
+				if tt.completed {
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+					ow.redirectBrowserOnSuccess(httptest.NewRecorder(), req)
+				}
+				if tt.pageDelay != nil {
+					go func() {
+						time.Sleep(*tt.pageDelay)
+						req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, successPath, nil)
+						ow.Handler.ServeHTTP(httptest.NewRecorder(), req)
+					}()
+				}
+
+				start := time.Now()
+				ow.shutdown(t.Context()) // The server was never started, so only the wait for the page takes time.
+				if elapsed := time.Since(start); elapsed != tt.wantElapsed {
+					t.Errorf("oauthWebhook.shutdown() returned after %v, want %v", elapsed, tt.wantElapsed)
+				}
+			})
+		})
+	}
 }
 
 // pipeListener is a [net.Listener] that accepts in-memory connections from [net.Pipe], which

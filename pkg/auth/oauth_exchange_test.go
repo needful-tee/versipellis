@@ -196,11 +196,15 @@ func TestOAuthExchangeHandler(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
 
-			if rec.Code != tt.wantStatus {
-				t.Errorf("handler status = %d, want %d", rec.Code, tt.wantStatus)
+			page := followRedirect(t, ow, rec)
+			if page.Code != tt.wantStatus {
+				t.Errorf("result page status = %d, want %d", page.Code, tt.wantStatus)
 			}
-			if rec.Body.Len() == 0 {
-				t.Error("handler response body is empty, want a message for the user")
+			if page.Body.Len() == 0 {
+				t.Error("result page body is empty, want a message for the user")
+			}
+			if o := ow.outcome.Load(); o != nil && (o.msg == "" || !strings.Contains(page.Body.String(), o.msg+".")) {
+				t.Errorf("result page doesn't show the flow's message %q", o.msg)
 			}
 			select {
 			case got := <-ow.result:
@@ -223,14 +227,17 @@ func TestOAuthExchangeHandler(t *testing.T) {
 			formsBefore, _ := endpoint.requests()
 			srcBefore := c.oauthTokenSrc
 			c.oauthConfig = nil
+			dup := httptest.NewRecorder()
+			handler(dup, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
+			if loc := dup.Header().Get("Location"); !strings.HasPrefix(loc, errorPath+"?") {
+				t.Errorf("duplicate callback redirected to %q, want a rejection", loc)
+			}
 			wantDupStatus := tt.wantStatus
 			if tt.wantSignal {
 				wantDupStatus = http.StatusConflict
 			}
-			dup := httptest.NewRecorder()
-			handler(dup, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
-			if dup.Code != wantDupStatus {
-				t.Errorf("duplicate callback status = %d, want %d", dup.Code, wantDupStatus)
+			if page := followRedirect(t, ow, dup); page.Code != wantDupStatus {
+				t.Errorf("duplicate callback's result page status = %d, want %d", page.Code, wantDupStatus)
 			}
 			formsAfter, _ := endpoint.requests()
 			if len(ow.result) > 0 || c.oauthTokenSrc != srcBefore || len(formsAfter) != len(formsBefore) {
@@ -360,22 +367,36 @@ func TestOAuthWebhookRespondsAfterSlowExchange(t *testing.T) {
 					_, _ = io.WriteString(client, "GET /?state="+state+"&code=c0de HTTP/1.1\r\nHost: localhost\r\n\r\n")
 				}()
 
-				resp, err := http.ReadResponse(bufio.NewReader(client), nil)
+				br := bufio.NewReader(client)
+				resp, err := http.ReadResponse(br, nil)
 				if err != nil {
 					t.Fatalf("browser didn't receive a response from the callback: %v", err)
-				}
-				defer resp.Body.Close()
-				if resp.StatusCode != tt.wantStatus {
-					t.Errorf("callback status = %d, want %d", resp.StatusCode, tt.wantStatus)
-				}
-				if body, err := io.ReadAll(resp.Body); err != nil || len(body) == 0 {
-					t.Errorf("callback response body = %q, %v, want a message for the user", body, err)
 				}
 				if elapsed := time.Since(start); elapsed != tt.wantTime {
 					t.Errorf("callback responded after %v, want %v", elapsed, tt.wantTime)
 				}
+				_, _ = io.Copy(io.Discard, resp.Body) // So the connection can be reused for the result page.
+				_ = resp.Body.Close()
 				if got := <-ow.result; got != tt.wantResult {
 					t.Errorf("handler result = %v, want %v", got, tt.wantResult)
+				}
+				loc := resp.Header.Get("Location")
+				if resp.StatusCode != http.StatusSeeOther || loc == "" {
+					t.Fatalf("callback status = %d, Location = %q, want a redirection", resp.StatusCode, loc)
+				}
+
+				// The browser follows the redirection on the same connection.
+				go func() { _, _ = io.WriteString(client, "GET "+loc+" HTTP/1.1\r\nHost: localhost\r\n\r\n") }()
+				page, err := http.ReadResponse(br, nil)
+				if err != nil {
+					t.Fatalf("browser didn't receive the result page: %v", err)
+				}
+				defer page.Body.Close()
+				if page.StatusCode != tt.wantStatus {
+					t.Errorf("result page status = %d, want %d", page.StatusCode, tt.wantStatus)
+				}
+				if body, err := io.ReadAll(page.Body); err != nil || len(body) == 0 {
+					t.Errorf("result page body = %q, %v, want a message for the user", body, err)
 				}
 			})
 		})
@@ -433,14 +454,14 @@ func TestOAuthExchangeHandlerConcurrentDuplicates(t *testing.T) {
 
 	// All the handlers are released at once, to maximize their overlap.
 	start := make(chan struct{})
-	statuses := make(chan int, duplicates)
+	locations := make(chan string, duplicates)
 	var wg sync.WaitGroup
 	for range duplicates {
 		wg.Go(func() {
 			<-start
 			rec := httptest.NewRecorder()
 			handler(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
-			statuses <- rec.Code
+			locations <- rec.Header().Get("Location")
 		})
 	}
 	close(start)
@@ -456,15 +477,15 @@ func TestOAuthExchangeHandlerConcurrentDuplicates(t *testing.T) {
 		t.Fatal("handlers are still blocked, want all of them to return without a result reader")
 	}
 
-	close(statuses)
+	close(locations)
 	completed := 0
-	for status := range statuses {
-		switch status {
-		case http.StatusOK:
+	for loc := range locations {
+		switch {
+		case loc == successPath:
 			completed++
-		case http.StatusConflict:
+		case strings.HasPrefix(loc, errorPath+"?"):
 		default:
-			t.Errorf("handler status = %d, want %d or %d", status, http.StatusOK, http.StatusConflict)
+			t.Errorf("handler redirected to %q, want %q or a rejection", loc, successPath)
 		}
 	}
 	if completed != 1 {
@@ -1303,4 +1324,134 @@ func (s *scriptedTransport) requests() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.calls
+}
+
+// followRedirect checks that a callback's response redirects the browser to a result page, without any of the
+// callback's parameters, and returns the result page's response, as the webhook serves it to the browser.
+func followRedirect(t *testing.T, ow *oauthWebhook, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	t.Helper()
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("callback status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("callback Location %q parsing error = %v", rec.Header().Get("Location"), err)
+	}
+	if loc.IsAbs() || (loc.Path != successPath && loc.Path != failedPath && loc.Path != errorPath) {
+		t.Errorf("callback Location = %q, want a result page", loc)
+	}
+	for k := range loc.Query() {
+		if loc.Path != errorPath || k != "msg" {
+			t.Errorf("callback Location = %q, want no parameters except the message for the user in %q", loc, errorPath)
+		}
+	}
+
+	page := httptest.NewRecorder()
+	ow.Handler.ServeHTTP(page, httptest.NewRequestWithContext(t.Context(), http.MethodGet, loc.String(), nil))
+	return page
+}
+
+// Result pages are interchangeable: each one shows a valid message from its URL as a rejection of the callback
+// (even after the flow completed, e.g., a duplicate callback), otherwise the flow's own outcome, if there is one,
+// otherwise a "not found" page (e.g., for a page that the user opened on their own). Only the flow's outcome ends
+// the shutdown wait. Valid messages are non-empty strings of up to [maxMsgLen] printable ASCII characters.
+func TestOAuthWebhookResultPages(t *testing.T) {
+	t.Parallel()
+
+	var (
+		success = &flowOutcome{status: http.StatusOK, msg: msgSuccess}
+		failure = &flowOutcome{status: http.StatusBadGateway, msg: "Test message"}
+	)
+	tests := []struct {
+		name       string
+		outcome    *flowOutcome
+		query      string
+		wantStatus int
+		wantText   string // The message that the page shows, if it isn't a "not found" page.
+		wantShown  bool
+	}{
+		{name: "without_outcome_or_message", wantStatus: http.StatusNotFound},
+		{name: "success", outcome: success, wantStatus: http.StatusOK, wantText: msgSuccess + ".", wantShown: true},
+		{name: "failure", outcome: failure, wantStatus: http.StatusBadGateway, wantText: "Test message.", wantShown: true},
+		{
+			name:       "failure_with_invalid_message",
+			outcome:    failure,
+			query:      "msg=a%0Ab",
+			wantStatus: http.StatusBadGateway,
+			wantText:   "Test message.",
+			wantShown:  true,
+		},
+		{
+			name:       "rejection",
+			query:      "msg=Test+message%3A+%3C%2C+%2F%2C+%7E%2C+%25",
+			wantStatus: http.StatusBadRequest,
+			wantText:   "Test message: &lt;, /, ~, %.", // Printable ASCII characters, with markup escaped.
+		},
+		{
+			name:       "rejection_flow_complete",
+			query:      url.Values{"msg": {msgFlowComplete}}.Encode(),
+			wantStatus: http.StatusConflict,
+			wantText:   msgFlowComplete + ".",
+		},
+		{
+			name:       "rejection_after_success",
+			outcome:    success,
+			query:      url.Values{"msg": {msgFlowComplete}}.Encode(),
+			wantStatus: http.StatusConflict,
+			wantText:   msgFlowComplete + ".",
+		},
+		{
+			name:       "rejection_after_failure",
+			outcome:    failure,
+			query:      url.Values{"msg": {msgInvalidCallback}}.Encode(),
+			wantStatus: http.StatusBadRequest,
+			wantText:   msgInvalidCallback + ".",
+		},
+		{
+			name:       "longest_message",
+			query:      "msg=" + strings.Repeat("a", maxMsgLen),
+			wantStatus: http.StatusBadRequest,
+			wantText:   strings.Repeat("a", maxMsgLen) + ".",
+		},
+		{name: "too_long_message", query: "msg=" + strings.Repeat("a", maxMsgLen+1), wantStatus: http.StatusNotFound},
+		{name: "empty_message", query: "msg=", wantStatus: http.StatusNotFound},
+		{name: "control_character", query: "msg=a%0Ab", wantStatus: http.StatusNotFound},
+		{name: "delete_character", query: "msg=a%7Fb", wantStatus: http.StatusNotFound},
+		{name: "non_ascii_character", query: "msg=caf%C3%A9", wantStatus: http.StatusNotFound},
+		{name: "bidi_override", query: "msg=a%E2%80%AEb", wantStatus: http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		for _, page := range []string{successPath, failedPath, errorPath} {
+			t.Run(tt.name+page, func(t *testing.T) {
+				t.Parallel()
+
+				ow := new(Config).newOAuthWebhook(t.Context(), testCallbackAddr)
+				ow.outcome.Store(tt.outcome)
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, page+"?"+tt.query, nil)
+				ow.Handler.ServeHTTP(rec, req)
+
+				if rec.Code != tt.wantStatus {
+					t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+				}
+				if rec.Body.Len() == 0 {
+					t.Error("response body is empty, want a message for the user")
+				}
+				if !strings.Contains(rec.Body.String(), tt.wantText) {
+					t.Errorf("response body doesn't contain %q", tt.wantText)
+				}
+				select {
+				case <-ow.shown:
+					if !tt.wantShown {
+						t.Error("webhook marked the flow's result page as shown, want it to keep waiting")
+					}
+				default:
+					if tt.wantShown {
+						t.Error("webhook didn't mark the flow's result page as shown")
+					}
+				}
+			})
+		}
+	}
 }
