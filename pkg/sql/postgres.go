@@ -71,7 +71,7 @@ func redshiftURI(conn string) (string, error) {
 	}
 
 	// As in the JDBC driver, the parameters begin at the first "?" or ";", so their values may contain "@"
-	// and "/", whereas a "?" or a ";" in the user, the password, or the database must be encoded.
+	// and "/", whereas "?" and ";" and "@" in the user, the password, or the database must be URL-encoded.
 	location, params := suffix, ""
 	if i := strings.IndexAny(suffix, "?;"); i >= 0 {
 		location, params = suffix[:i], suffix[i+1:]
@@ -97,7 +97,7 @@ func redshiftURI(conn string) (string, error) {
 			name, port = host[:i], host[i+1:]
 		}
 		if name == "" || strings.Trim(port, "0123456789") != "" {
-			// E.g., "user:pass/word@host": pgx would quote "pass" as a port.
+			// E.g., "user:pass/word" without "@host": pgx would quote "pass" as a port.
 			return "", errors.New("invalid password/host/port in Redshift URI")
 		}
 		if port == "" {
@@ -147,7 +147,7 @@ func redshiftParams(rawParams string) (string, error) {
 		if !found || !redshiftParamName.MatchString(key) {
 			// Reported here because pgx would quote it or send it to the server, and it may be the rest of a
 			// URI with an unencoded ";" or "?" in the user or the password (i.e. it may contain the password).
-			return "", errors.New("invalid parameter inRedshift URI")
+			return "", errors.New("invalid parameter in Redshift URI")
 		}
 		key = strings.ToLower(key)
 		if alias, ok := redshiftParamAliases[key]; ok {
