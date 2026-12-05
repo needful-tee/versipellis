@@ -34,6 +34,7 @@ const (
 	DriverTypeOracle      = "oracle"
 	DriverTypePostgres    = "postgres"
 	DriverTypePostgreSQL  = "postgresql"
+	DriverTypeRedshift    = "redshift"
 	DriverTypeSAPHANA     = "sap_hana"
 	DriverTypeSnowflake   = "snowflake"
 	DriverTypeSQLite      = "sqlite"
@@ -49,6 +50,7 @@ var validDriverTypes = []string{
 	DriverTypeOracle,
 	DriverTypePostgres,
 	DriverTypePostgreSQL,
+	DriverTypeRedshift,
 	DriverTypeSAPHANA,
 	DriverTypeSnowflake,
 	DriverTypeSQLite,
@@ -212,7 +214,7 @@ func (c *Collector) sendRows(ctx context.Context, rows []flow.Row) {
 func (c *Collector) Start(ctx context.Context) bool {
 	var err error
 	switch c.driver {
-	case DriverTypeCockroachDB, DriverTypePostgres, DriverTypePostgreSQL:
+	case DriverTypeCockroachDB, DriverTypePostgres, DriverTypePostgreSQL, DriverTypeRedshift:
 		err = c.connectToPostgres(ctx)
 	case DriverTypeMariaDB:
 		c.db, err = openDB(ctx, DriverTypeMySQL, c.conn)
