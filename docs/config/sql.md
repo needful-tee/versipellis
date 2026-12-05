@@ -17,8 +17,12 @@ Other drivers below don't require any setup prior to running Versipellis.
   and when (and only when) these URI schemes are used:
   - The default port is `5439` instead of PostgreSQL's `5432`
   - The default `sslmode` is `verify-full` instead of PostgreSQL's `prefer`
-  - `;` parameter separators are supported
-  - Parameter names are case-insensitive
+  - parameters begin at the first `?` or `;`, and the separators `;` and `&` are interchangeable
+  - The scheme and parameter names are case-insensitive
+  - `?` and `;` in the username/password/database, as well as `@` and `/` in  
+    the username/password, must be URL-encoded (e.g., `%3B` instead of `;`)
+  - `+` is a literal plus sign, not a space (unlike the JDBC driver)
+  - `jdbc:redshift:iam://` and other `jdbc:` schemes aren't supported
   - These JDBC parameter names are translated:
 
     | From JDBC          | To PostgreSQL                              |

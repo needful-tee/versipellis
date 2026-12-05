@@ -104,8 +104,14 @@ func TestCollectorConnectToPostgresConnStrings(t *testing.T) {
 		},
 		{
 			// An unescaped "%" is an invalid URL, which must not be parsed as keyword/value pairs instead.
-			name:        "redshift_invalid_url",
-			conn:        "redshift://user:p%w@127.0.0.1:1/dev?sslmode=disable",
+			name:      "redshift_invalid_url",
+			conn:      "redshift://user:p%w@127.0.0.1:1/dev?sslmode=disable",
+			wantParse: true,
+		},
+		{
+			// Must not be parsed as keyword/value pairs either (it contains "=").
+			name:        "redshift_unsupported_jdbc_scheme",
+			conn:        "jdbc:redshift:iam://127.0.0.1:1/dev;UID=user",
 			wantInvalid: true,
 		},
 		{
@@ -291,6 +297,59 @@ func TestRedshiftURI(t *testing.T) {
 			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p@w/x"},
 		},
 		{
+			// Without a "/" before the parameters, pgx would end the user info at this "@".
+			name: "at_sign_and_slash_in_query_parameter_without_database",
+			conn: "jdbc:redshift://rs.example.com:5440?UID=usr&PWD=p@w/x&sslmode=disable",
+			want: want{host: "rs.example.com", port: 5440, db: "", user: "usr", pass: "p@w/x"},
+		},
+		{
+			name: "multiple_hosts_with_port_on_first_host",
+			conn: "redshift://usr@rs1.example.com:5440,rs2.example.com/dev?sslmode=disable",
+			want: want{
+				host: "rs1.example.com", port: 5440, db: "dev", user: "usr",
+				fallbackHosts: []string{"rs2.example.com:5439"},
+			},
+		},
+		{
+			name: "multiple_ipv6_hosts",
+			conn: "redshift://usr@[::1],[::2]:5441/dev?sslmode=disable",
+			want: want{host: "::1", port: 5439, db: "dev", user: "usr", fallbackHosts: []string{"[::2]:5441"}},
+		},
+		{
+			name: "empty_port",
+			conn: "redshift://usr@rs.example.com:/dev?sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr"},
+		},
+		{
+			name: "case_insensitive_scheme",
+			conn: "JDBC:Redshift://rs.example.com/dev;UID=usr;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr"},
+		},
+		{
+			// Characters that are invalid in URL paths must not cause the escaped ";" to be decoded.
+			name: "escaped_semicolon_with_other_special_characters",
+			conn: "jdbc:redshift://rs.example.com/dev;ApplicationName=a^b;UID=usr;PWD=p%3Bw#1;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p;w#1", app: "a^b"},
+		},
+		{
+			name: "escaped_separators_in_parameter_value",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=p%26ssl%3Dfalse%3Bx;sslmode=disable",
+			//gosec:disable G101 // Unit test.
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p&ssl=false;x"},
+		},
+		{
+			// The JDBC driver ends parameter names at the first "=" (e.g., Base64 passwords).
+			name: "equals_signs_in_parameter_value",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=abc==;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "abc=="},
+		},
+		{
+			// Unlike the JDBC driver, which decodes it as a space.
+			name: "plus_sign_in_parameter_value_is_literal",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=p+w;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p+w"},
+		},
+		{
 			name: "escaped_at_sign_in_host_parameter",
 			conn: "jdbc:redshift://rs.example.com;UID=usr;PWD=p%40w;sslmode=disable",
 			want: want{host: "rs.example.com", port: 5439, db: "", user: "usr", pass: "p@w"},
@@ -389,6 +448,23 @@ func TestRedshiftURIParams(t *testing.T) {
 			conn: prefix + ";UID=usr;sslmode=require;ssl=false",
 			want: want{user: "usr", port: 5439, tls: true},
 		},
+		{
+			// Not "prefer", which is what pgx makes of an empty "sslmode".
+			name: "empty_sslmode_is_ignored",
+			conn: prefix + ";UID=usr;sslmode=",
+			want: want{user: "usr", port: 5439, tls: true, verify: true},
+		},
+		{
+			name: "empty_sslmode_does_not_override_ssl_false",
+			conn: prefix + "?UID=usr&ssl=false&sslmode=",
+			want: want{user: "usr", port: 5439, plaintext: true},
+		},
+		{
+			// As in the JDBC driver, "&" and ";" are interchangeable.
+			name: "ampersand_between_semicolon_parameters",
+			conn: prefix + ";UID=usr;PWD=p&ssl=false",
+			want: want{user: "usr", pass: "p", port: 5439, plaintext: true},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -423,6 +499,84 @@ func TestRedshiftURIParams(t *testing.T) {
 			}
 			if n := strings.Count(uri, "sslmode="); n > 1 {
 				t.Errorf("redshiftURI(%q) has %d sslmode parameters, want at most 1", tt.conn, n)
+			}
+		})
+	}
+}
+
+// URIs that pgx would misparse (e.g., as keyword/value pairs, or with a different
+// host), instead of rejecting them, are rejected before they reach it.
+func TestRedshiftURIRejectsInvalidURIs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		conn string
+	}{
+		{
+			name: "jdbc_iam_scheme",
+			conn: "jdbc:redshift:iam://rs.example.com:5439/dev;UID=usr",
+		},
+		{
+			name: "jdbc_iam_scheme_case_insensitive",
+			conn: "JDBC:Redshift:IAM://rs.example.com:5439/dev;UID=usr",
+		},
+		{
+			name: "jdbc_postgresql_scheme",
+			conn: "jdbc:postgresql://pg.example.com/db?user=usr",
+		},
+		{
+			name: "no_host",
+			conn: "redshift:///dev?sslmode=disable",
+		},
+		{
+			name: "no_host_before_parameters",
+			conn: "jdbc:redshift://;UID=usr;sslmode=disable",
+		},
+		{
+			name: "empty_host_in_list",
+			conn: "redshift://usr@rs1.example.com,/dev?sslmode=disable",
+		},
+		{
+			name: "non_numeric_port",
+			conn: "redshift://usr@rs.example.com:54a0/dev?sslmode=disable",
+		},
+		{
+			// Must not be parsed as the host "usr" with the port "p".
+			name: "slash_in_password",
+			//gosec:disable G101 // Unit test.
+			conn: "redshift://usr:p/w@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			// Must not be parsed as the host "w@rs.example.com".
+			name: "at_sign_in_password",
+			//gosec:disable G101 // Unit test.
+			conn: "redshift://usr:p@w@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			// Must not be parsed as the host "us" with the parameter "r@rs.example.com/dev?sslmode".
+			name: "semicolon_in_user",
+			conn: "redshift://us;r@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			name: "question_mark_in_user",
+			conn: "redshift://us?r@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			name: "parameter_without_value_separator",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;sslmode=disable;ssl",
+		},
+		{
+			name: "parameter_without_name",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;sslmode=disable;=x",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if uri, err := redshiftURI(tt.conn); err == nil {
+				t.Errorf("redshiftURI(%q) = %q, want an error", tt.conn, uri)
 			}
 		})
 	}
@@ -522,6 +676,19 @@ func TestRedshiftURIRedactsPasswordInErrors(t *testing.T) {
 			conn: "redshift://us;r:" + secret + "@rs.example.com/dev?sslmode=disable",
 		},
 		{
+			name: "unescaped_slash_in_password",
+			conn: "redshift://usr:" + secret + "/x@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			name: "unescaped_question_mark_in_password",
+			conn: "redshift://usr:" + secret + "?x=y@rs.example.com/dev",
+		},
+		{
+			// Must not be parsed as keyword/value pairs: pgx doesn't redact "PWD" in them.
+			name: "unsupported_jdbc_scheme",
+			conn: "jdbc:redshift:iam://rs.example.com:5439/dev;UID=usr;PWD=" + secret + " x",
+		},
+		{
 			name: "invalid_parameter_escaping",
 			conn: "jdbc:redshift://rs.example.com/dev?UID=usr&PWD=" + secret + "&ApplicationName=%zz",
 		},
@@ -560,7 +727,7 @@ func TestRedshiftURIUnchanged(t *testing.T) {
 		"postgresql://usr@pg.example.com/db",
 		"host=rs.example.com user=usr dbname=dev",
 		"host=rs.example.com options=redshift://x;y",
-		"jdbc:postgresql://pg.example.com/db",
+		"host=rs.example.com user=usr password=jdbc:redshift://x",
 	}
 	for _, conn := range tests {
 		if got, err := redshiftURI(conn); err != nil || got != conn {

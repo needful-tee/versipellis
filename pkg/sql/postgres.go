@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +22,7 @@ type pgPool interface {
 	Close()
 }
 
-// Never called directly, only through [Collector.Start] when the driver is PostgreSQL.
+// Never called directly, only through [Collector.Start] when the driver is PostgreSQL-compatible.
 func (c *Collector) connectToPostgres(ctx context.Context) error {
 	if c.usingPG {
 		return nil
@@ -54,81 +54,93 @@ func (c *Collector) connectToPostgres(ctx context.Context) error {
 	return nil
 }
 
+// redshiftURI converts "redshift://" and "jdbc:redshift://" URIs to PostgreSQL URIs, with Amazon Redshift's
+// default port, and the parameters that [redshiftParams] translates. Other connection strings are returned
+// as-is. The URI is split by hand because neither form is a valid RFC 3986 URI: hosts are comma-separated
+// lists, and parameters may be separated by ";". Its parts stay escaped, so pgx decodes each of them exactly
+// once, and reports (and redacts) invalid ones. Errors here do not include sensitive information.
 func redshiftURI(conn string) (string, error) {
-	after, _ := strings.CutPrefix(conn, "jdbc:")
-	suffix, found := strings.CutPrefix(after, "redshift://")
-	if !found {
+	scheme, suffix, _ := strings.Cut(conn, "://")
+	switch scheme = strings.ToLower(scheme); {
+	case scheme == "redshift" || scheme == "jdbc:redshift":
+	case strings.HasPrefix(scheme, "jdbc:"):
+		// E.g., "jdbc:redshift:iam://": pgx would parse it as a keyword/value string instead of rejecting it.
+		return "", errors.New("unsupported JDBC URI scheme")
+	default:
 		return conn, nil
 	}
 
-	// Parameters that follow the host directly (";" without a database before it) would be parsed
-	// as part of the port or of an IPv6 address, and fail, so they're moved to the path, like those
-	// that follow a database. As in the JDBC driver, the first ";" ends the host, so parameter values
-	// may contain "@" and "/", whereas a ";" in the user or the password must be encoded.
-	if i := strings.IndexAny(suffix, "/?;"); i >= 0 && suffix[i] == ';' {
-		suffix = suffix[:i] + "/" + suffix[i:]
+	// As in the JDBC driver, the parameters begin at the first "?" or ";", so their values may contain "@"
+	// and "/", whereas a "?" or a ";" in the user, the password, or the database must be encoded.
+	location, params := suffix, ""
+	if i := strings.IndexAny(suffix, "?;"); i >= 0 {
+		location, params = suffix[:i], suffix[i+1:]
+	}
+	authority, database, _ := strings.Cut(location, "/")
+	hostsStart := strings.LastIndexByte(authority, '@') + 1
+	if strings.Count(authority, "@") > 1 {
+		return "", errors.New("invalid Redshift URI") // Otherwise pgx would end the user info at the first "@", not the last.
 	}
 
-	uri, err := url.ParseRequestURI("postgres://" + suffix)
-	if err != nil {
-		// Without the cause: it may quote parts of the URI, including the password, which nothing would redact.
-		return "", errors.New("invalid Redshift URI")
-	}
-
-	// Support ";" as a parameter separator: without an initial "?", the parameters are initially
-	// parsed as part of the path. With one, ";" is invalid in regular URL queries. The parameters
-	// stay escaped, so each one is decoded exactly once, and invalid ones are reported by pgx.
-	path, pathParams, _ := strings.Cut(uri.EscapedPath(), ";")
-	params := slices.DeleteFunc([]string{pathParams, uri.RawQuery}, func(s string) bool { return s == "" })
-
-	// Add default port to hosts that don't have one (a "port" parameter, if any, overrides all of them).
+	// Add the default port to hosts that don't have one (a "port" parameter, if any, overrides all of them).
 	var hosts []string
-	for host := range strings.SplitSeq(uri.Host, ",") {
+	for host := range strings.SplitSeq(authority[hostsStart:], ",") {
 		// A colon after the last "]" (if any) is a port separator, otherwise it's part of an IPv6 address.
-		hasPort := strings.LastIndexByte(host, ':') > strings.LastIndexByte(host, ']')
-		if !hasPort {
-			host = fmt.Sprintf("%s:%d", host, 5439)
+		name, port := host, ""
+		if i := strings.LastIndexByte(host, ':'); i > strings.LastIndexByte(host, ']') {
+			name, port = host[:i], host[i+1:]
 		}
-		hosts = append(hosts, host)
+		if name == "" || strings.Trim(port, "0123456789") != "" {
+			return "", errors.New("invalid Redshift URI") // E.g., "user:pass/word@host": pgx would quote "pass" as a port.
+		}
+		if port == "" {
+			port = "5439"
+		}
+		hosts = append(hosts, name+":"+port)
 	}
 
-	uri.Host = strings.Join(hosts, ",")
-	uri.Path, _ = url.PathUnescape(path) // Can't fail: the parser already validated it.
-	uri.RawPath = path
-	if uri.RawQuery, err = redshiftParams(strings.ReplaceAll(strings.Join(params, "&"), ";", "&")); err != nil {
+	query, err := redshiftParams(params)
+	if err != nil {
 		return "", err
 	}
 
-	return uri.String(), nil
+	// Always with a "/", otherwise pgx would look for the end of the user info in the parameters.
+	return fmt.Sprintf("postgres://%s%s/%s?%s", authority[:hostsStart], strings.Join(hosts, ","), database, query), nil
 }
 
-var redshiftParamAliases = map[string]string{
-	"applicationname": "application_name",
-	"pwd":             "password",
-	"uid":             "user",
+func isSeparator(r rune) bool {
+	return r == '&' || r == ';'
 }
 
-// redshiftParams translates the "&"-separated parameters of an Amazon Redshift URI to PostgreSQL's: names are
-// lower-cased (JDBC's are case-insensitive, unlike PostgreSQL's), JDBC-specific names are replaced with their
-// PostgreSQL equivalents, and "ssl=true/false" becomes "sslmode=verify-full/disable" unless "sslmode" is specified.
-// Without either of them the result is "sslmode=verify-full", because the JDBC driver defaults to "ssl=true",
-// whereas PostgreSQL's default ("prefer") doesn't verify the server, and falls back to an unencrypted connection.
-// Values are kept as-is (still escaped). Translating "PWD" also lets pgx redact its value in error messages.
-func redshiftParams(rawQuery string) (string, error) {
+var (
+	redshiftParamName = regexp.MustCompile(`^\w+$`)
+
+	// Lower-cased JDBC parameter names that differ from PostgreSQL's.
+	redshiftParamAliases = map[string]string{
+		"applicationname": "application_name",
+		"pwd":             "password",
+		"uid":             "user",
+	}
+)
+
+// redshiftParams translates the parameters of an Amazon Redshift URI to a PostgreSQL URI query. As in the JDBC
+// driver, they're separated by "&" or ";" (interchangeably), and the first "=" separates the name from the value.
+// Names are lower-cased (JDBC's are case-insensitive, unlike PostgreSQL's), JDBC-specific names are replaced with
+// their PostgreSQL equivalents, and "ssl=true/false" becomes "sslmode=verify-full/disable" unless "sslmode" is
+// specified. Without either of them the result is "sslmode=verify-full", because the JDBC driver defaults to
+// "ssl=true", whereas PostgreSQL's default ("prefer") doesn't verify the server, and falls back to an unencrypted
+// connection. Values are kept as-is (still escaped). Translating "PWD" also lets pgx redact its value in errors.
+func redshiftParams(rawParams string) (string, error) {
 	var params []string
 	hasSSLMode := false
 	sslMode := "verify-full"
 
-	for param := range strings.SplitSeq(rawQuery, "&") {
-		if param == "" {
-			continue
-		}
-
+	for param := range strings.FieldsFuncSeq(rawParams, isSeparator) {
 		key, value, found := strings.Cut(param, "=")
-		if !found {
-			// Reported here because pgx would quote it, and it may be the rest of a URI with an unencoded ";"
-			// in the user or the password (i.e. it may contain the password, which nothing would redact).
-			return "", errors.New(`invalid Redshift URI: parameter without "="`)
+		if !found || !redshiftParamName.MatchString(key) {
+			// Reported here because pgx would quote it or send it to the server, and it may be the rest of a
+			// URI with an unencoded ";" or "?" in the user or the password (i.e. it may contain the password).
+			return "", errors.New("invalid Redshift URI")
 		}
 		key = strings.ToLower(key)
 		if alias, ok := redshiftParamAliases[key]; ok {
@@ -142,11 +154,14 @@ func redshiftParams(rawQuery string) (string, error) {
 		case key == "ssl" && strings.EqualFold(value, "false"):
 			sslMode = "disable"
 			continue
+		case key == "sslmode" && value == "":
+			continue // Otherwise pgx would treat it as "prefer".
 		case key == "sslmode":
 			hasSSLMode = true
 		}
 
-		params = append(params, key+"="+value)
+		// Values may contain "=" in the JDBC driver (e.g., Base64 passwords), but pgx rejects them unencoded.
+		params = append(params, key+"="+strings.ReplaceAll(value, "=", "%3D"))
 	}
 
 	if !hasSSLMode {
@@ -155,7 +170,7 @@ func redshiftParams(rawQuery string) (string, error) {
 	return strings.Join(params, "&"), nil
 }
 
-// Never called directly, only through [Collector.executeQuery] when the driver is PostgreSQL.
+// Never called directly, only through [Collector.executeQuery] when the driver is PostgreSQL-compatible.
 // This means that these 2 functions do and return the same things, but in a different way.
 func (c *Collector) executePostgresQuery(execCtx, queryCtx context.Context) bool {
 	tx, err := c.pgPool.BeginTx(queryCtx, pgx.TxOptions{})
