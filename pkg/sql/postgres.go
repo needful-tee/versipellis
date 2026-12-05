@@ -77,13 +77,19 @@ func redshiftURI(conn string) (string, error) {
 		location, params = suffix[:i], suffix[i+1:]
 	}
 	authority, database, _ := strings.Cut(location, "/")
-	hostsStart := strings.LastIndexByte(authority, '@') + 1
 	if strings.Count(authority, "@") > 1 {
-		return "", errors.New("invalid Redshift URI") // Otherwise pgx would end the user info at the first "@", not the last.
+		// Otherwise pgx would end the user info at the first "@", not the last.
+		return "", errors.New("invalid Redshift URI: unencoded @ in user info")
+	}
+	if strings.Contains(database, "@") {
+		// Otherwise an unencoded "/" in the password would make the rest of it (and the hosts)
+		// the database, e.g., in "user:12/34@host", and pgx quotes the database in its errors.
+		return "", errors.New("invalid Redshift URI: unencoded / in user info, or unencoded @ in database")
 	}
 
 	// Add the default port to hosts that don't have one (a "port" parameter, if any, overrides all of them).
 	var hosts []string
+	hostsStart := strings.LastIndexByte(authority, '@') + 1
 	for host := range strings.SplitSeq(authority[hostsStart:], ",") {
 		// A colon after the last "]" (if any) is a port separator, otherwise it's part of an IPv6 address.
 		name, port := host, ""
@@ -91,7 +97,8 @@ func redshiftURI(conn string) (string, error) {
 			name, port = host[:i], host[i+1:]
 		}
 		if name == "" || strings.Trim(port, "0123456789") != "" {
-			return "", errors.New("invalid Redshift URI") // E.g., "user:pass/word@host": pgx would quote "pass" as a port.
+			// E.g., "user:pass/word@host": pgx would quote "pass" as a port.
+			return "", errors.New("invalid password/host/port in Redshift URI")
 		}
 		if port == "" {
 			port = "5439"
@@ -140,7 +147,7 @@ func redshiftParams(rawParams string) (string, error) {
 		if !found || !redshiftParamName.MatchString(key) {
 			// Reported here because pgx would quote it or send it to the server, and it may be the rest of a
 			// URI with an unencoded ";" or "?" in the user or the password (i.e. it may contain the password).
-			return "", errors.New("invalid Redshift URI")
+			return "", errors.New("invalid parameter inRedshift URI")
 		}
 		key = strings.ToLower(key)
 		if alias, ok := redshiftParamAliases[key]; ok {

@@ -350,6 +350,16 @@ func TestRedshiftURI(t *testing.T) {
 			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p+w"},
 		},
 		{
+			name: "escaped_at_sign_in_database",
+			conn: "jdbc:redshift://rs.example.com/dev%40x;UID=usr;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev@x", user: "usr"},
+		},
+		{
+			name: "escaped_slash_in_password",
+			conn: "redshift://usr:12%2Fw@rs.example.com/dev?sslmode=disable", //gosec:disable G101 // Unit test.
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "12/w"},
+		},
+		{
 			name: "escaped_at_sign_in_host_parameter",
 			conn: "jdbc:redshift://rs.example.com;UID=usr;PWD=p%40w;sslmode=disable",
 			want: want{host: "rs.example.com", port: 5439, db: "", user: "usr", pass: "p@w"},
@@ -544,14 +554,30 @@ func TestRedshiftURIRejectsInvalidURIs(t *testing.T) {
 		{
 			// Must not be parsed as the host "usr" with the port "p".
 			name: "slash_in_password",
-			//gosec:disable G101 // Unit test.
-			conn: "redshift://usr:p/w@rs.example.com/dev?sslmode=disable",
+			conn: "redshift://usr:p/w@rs.example.com/dev?sslmode=disable", //gosec:disable G101 // Unit test.
+		},
+		{
+			// Must not be parsed as the host "usr" with the database "w@rs.example.com/dev".
+			name: "slash_at_start_of_password",
+			conn: "redshift://usr:/w@rs.example.com/dev?sslmode=disable", //gosec:disable G101 // Unit test.
+		},
+		{
+			// Must not be parsed as the host "usr" with the port 12.
+			name: "slash_after_digits_in_password",
+			conn: "redshift://usr:12/w@rs.example.com/dev?sslmode=disable", //gosec:disable G101 // Unit test.
+		},
+		{
+			name: "slash_in_user",
+			conn: "redshift://us/r@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			name: "at_sign_in_database",
+			conn: "jdbc:redshift://rs.example.com/dev@x;UID=usr;sslmode=disable",
 		},
 		{
 			// Must not be parsed as the host "w@rs.example.com".
 			name: "at_sign_in_password",
-			//gosec:disable G101 // Unit test.
-			conn: "redshift://usr:p@w@rs.example.com/dev?sslmode=disable",
+			conn: "redshift://usr:p@w@rs.example.com/dev?sslmode=disable", //gosec:disable G101 // Unit test.
 		},
 		{
 			// Must not be parsed as the host "us" with the parameter "r@rs.example.com/dev?sslmode".
@@ -601,8 +627,7 @@ func TestRedshiftURIRejectsUnescapedCharacters(t *testing.T) {
 		},
 		{
 			name: "percent_in_password",
-			//gosec:disable G101 // Unit test.
-			conn: "redshift://usr:50%off@rs.example.com/dev?sslmode=disable",
+			conn: "redshift://usr:50%off@rs.example.com/dev?sslmode=disable", //gosec:disable G101 // Unit test.
 		},
 		{
 			name: "percent_in_host_parameter",
@@ -678,6 +703,11 @@ func TestRedshiftURIRedactsPasswordInErrors(t *testing.T) {
 		{
 			name: "unescaped_slash_in_password",
 			conn: "redshift://usr:" + secret + "/x@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			// Digits before the "/" are a valid port, so the rest must not become the database name.
+			name: "unescaped_slash_after_digits_in_password",
+			conn: "redshift://usr:12/" + secret + "@rs.example.com/dev?sslmode=disable",
 		},
 		{
 			name: "unescaped_question_mark_in_password",
