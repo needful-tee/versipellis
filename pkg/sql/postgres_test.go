@@ -115,6 +115,11 @@ func TestCollectorConnectToPostgresConnStrings(t *testing.T) {
 			wantParse: true,
 		},
 		{
+			name:      "redshift_invalid_parameter_value",
+			conn:      "redshift://user@127.0.0.1:1/dev?connect_timeout=never&sslmode=disable",
+			wantParse: true,
+		},
+		{
 			name: "keyword_value",
 			conn: "host=127.0.0.1 port=1 user=user dbname=dev",
 		},
@@ -222,13 +227,28 @@ func TestRedshiftURI(t *testing.T) {
 			want: want{host: "rs.example.com", port: 5439, db: "", user: "usr", app: "100%"},
 		},
 		{
+			name: "jdbc_semicolons_after_port",
+			conn: "jdbc:redshift://rs.example.com:5440;UID=usr;PWD=p%3Aw;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5440, db: "", user: "usr", pass: "p:w"},
+		},
+		{
+			name: "jdbc_semicolons_after_ipv6_host",
+			conn: "jdbc:redshift://[::1];UID=usr;sslmode=disable",
+			want: want{host: "::1", port: 5439, db: "", user: "usr"},
+		},
+		{
+			name: "jdbc_semicolons_after_ipv6_host_and_port",
+			conn: "jdbc:redshift://[::1]:5440;UID=usr;sslmode=disable",
+			want: want{host: "::1", port: 5440, db: "", user: "usr"},
+		},
+		{
 			name: "redshift_numeric_host",
 			conn: "redshift://usr@2130706433/dev?sslmode=disable",
 			want: want{host: "2130706433", port: 5439, db: "dev", user: "usr"},
 		},
 		{
 			name: "port_parameters_override_default_port",
-			conn: "redshift://usr@rs1.example.com,rs2.example.com/dev?sslmode=disable&port=5440,5441",
+			conn: "redshift://usr@rs1.example.com,rs2.example.com/dev?sslmode=disable&port=5440%2C5441",
 			want: want{
 				host: "rs1.example.com", port: 5440, db: "dev", user: "usr",
 				fallbackHosts: []string{"rs2.example.com:5441"},
@@ -250,9 +270,30 @@ func TestRedshiftURI(t *testing.T) {
 			want: want{host: "rs.example.com", port: 5439, db: "de;v", user: "usr"},
 		},
 		{
-			name: "semicolon_in_password",
-			conn: "redshift://usr:p;w@rs.example.com/dev;sslmode=disable",
+			name: "escaped_semicolon_in_password",
+			conn: "redshift://usr:p%3Bw@rs.example.com/dev;sslmode=disable", //gosec:disable G101 // Unit test.
 			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p;w"},
+		},
+		{
+			// The JDBC driver has no user info, so only parameters may follow the first ";".
+			name: "at_sign_and_slash_in_host_parameter",
+			conn: "jdbc:redshift://rs.example.com:5440;UID=usr;PWD=p@w/x;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5440, db: "", user: "usr", pass: "p@w/x"},
+		},
+		{
+			name: "at_sign_and_slash_in_path_parameter",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=p@w/x;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p@w/x"},
+		},
+		{
+			name: "at_sign_and_slash_in_query_parameter",
+			conn: "jdbc:redshift://rs.example.com/dev?UID=usr&PWD=p@w/x&sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p@w/x"},
+		},
+		{
+			name: "escaped_at_sign_in_host_parameter",
+			conn: "jdbc:redshift://rs.example.com;UID=usr;PWD=p%40w;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "", user: "usr", pass: "p@w"},
 		},
 	}
 	for _, tt := range tests {
@@ -323,6 +364,17 @@ func TestRedshiftURIParams(t *testing.T) {
 			want: want{user: "usr", pass: "pwd", port: 5439, plaintext: true},
 		},
 		{
+			// Like the JDBC driver, unlike PostgreSQL's default ("prefer"): no unverified or unencrypted connections.
+			name: "default_verifies_server",
+			conn: prefix + ";UID=usr",
+			want: want{user: "usr", port: 5439, tls: true, verify: true},
+		},
+		{
+			name: "default_verifies_server_without_parameters",
+			conn: "redshift://usr@rs.example.com/dev",
+			want: want{user: "usr", port: 5439, tls: true, verify: true},
+		},
+		{
 			name: "ssl_true_verifies_server",
 			conn: prefix + ";UID=usr;ssl=true",
 			want: want{user: "usr", port: 5439, tls: true, verify: true},
@@ -376,6 +428,56 @@ func TestRedshiftURIParams(t *testing.T) {
 	}
 }
 
+// Characters that should have been URL-encoded are rejected, by [redshiftURI] or by pgx, never guessed.
+func TestRedshiftURIRejectsUnescapedCharacters(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		conn string
+	}{
+		{
+			name: "semicolon_in_password",
+			conn: "redshift://usr:p;w@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			// Must not be parsed as the host "us" with the parameter "r@rs.example.com".
+			name: "semicolon_in_user",
+			conn: "redshift://us;r@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			name: "percent_in_password",
+			//gosec:disable G101 // Unit test.
+			conn: "redshift://usr:50%off@rs.example.com/dev?sslmode=disable",
+		},
+		{
+			name: "percent_in_host_parameter",
+			conn: "jdbc:redshift://rs.example.com;UID=usr;PWD=50%off;sslmode=disable",
+		},
+		{
+			name: "percent_in_path_parameter",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=50%off;sslmode=disable",
+		},
+		{
+			name: "percent_in_query_parameter",
+			conn: "jdbc:redshift://rs.example.com/dev?UID=usr&PWD=50%off&sslmode=disable",
+		},
+		{
+			name: "trailing_percent_in_host_parameter",
+			conn: "jdbc:redshift://rs.example.com;UID=usr;sslmode=disable;PWD=50%",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if cfg, err := parseRedshiftURI(tt.conn); err == nil {
+				t.Errorf("parseRedshiftURI(%q) = host %q, user %q, want an error", tt.conn, cfg.Host, cfg.User)
+			}
+		})
+	}
+}
+
 func TestRedshiftURIRedactsPasswordInErrors(t *testing.T) {
 	t.Parallel()
 
@@ -398,6 +500,28 @@ func TestRedshiftURIRedactsPasswordInErrors(t *testing.T) {
 			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=" + secret + ";connect_timeout=never",
 		},
 		{
+			// URL parsing errors quote invalid escapes and ports, i.e. parts of the password.
+			name: "invalid_escape_in_userinfo",
+			conn: "redshift://usr:%" + secret + "@rs.example.com/dev",
+		},
+		{
+			name: "invalid_escape_in_path_parameter",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=%" + secret,
+		},
+		{
+			name: "invalid_escape_in_host_parameter",
+			conn: "jdbc:redshift://rs.example.com:5439;UID=usr;PWD=%" + secret,
+		},
+		{
+			name: "invalid_escape_in_query_parameter",
+			conn: "jdbc:redshift://rs.example.com/dev?UID=usr&PWD=%" + secret,
+		},
+		{
+			// The first ";" ends the host, so the rest (with the password) is an invalid parameter.
+			name: "unescaped_semicolon_in_user",
+			conn: "redshift://us;r:" + secret + "@rs.example.com/dev?sslmode=disable",
+		},
+		{
 			name: "invalid_parameter_escaping",
 			conn: "jdbc:redshift://rs.example.com/dev?UID=usr&PWD=" + secret + "&ApplicationName=%zz",
 		},
@@ -410,7 +534,8 @@ func TestRedshiftURIRedactsPasswordInErrors(t *testing.T) {
 			if err == nil {
 				t.Fatal("parseRedshiftURI() error = nil, want an error")
 			}
-			if strings.Contains(err.Error(), secret) {
+			// Not even partially: e.g., an invalid escape is quoted with the 2 characters that follow the "%".
+			if strings.Contains(err.Error(), secret[:2]) {
 				t.Errorf("parseRedshiftURI() error exposes the password: %v", err)
 			}
 		})
