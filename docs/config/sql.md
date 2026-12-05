@@ -10,6 +10,30 @@ Other drivers below don't require any setup prior to running Versipellis.
 
 ## Connection Strings for SQL-Based Databases
 
+### Amazon Redshift
+
+- Same as the [PostgreSQL driver](#postgresql) (see below)
+- The URI schemes `redshift://` and `jdbc:redshift://` are also supported,  
+  and when (and only when) these URI schemes are used:
+  - The default port is `5439` instead of `5432`
+  - `;` parameter separators are supported
+  - Parameter names are case-insensitive
+  - These JDBC parameter names are translated:
+
+    | From JDBC         | To PostgreSQL                                     |
+    | :---------------- | :------------------------------------------------ |
+    | `UID`             | `user`                                            |
+    | `PWD`             | `password`                                        |
+    | `ApplicationName` | `application_name`                                |
+    | `ssl=true`        | `sslmode=verify-full` [^1]                        |
+    | `ssl=false`       | `sslmode=disable` (unless `sslmode` is specified) |
+
+- Documentation:
+
+  - <https://docs.aws.amazon.com/redshift/latest/mgmt/cluster-syntax.html>
+  - <https://docs.aws.amazon.com/redshift/latest/mgmt/jdbc20-build-connection-url.html>
+  - <https://docs.aws.amazon.com/redshift/latest/mgmt/jdbc20-configuration-options.html>
+
 ### CockroachDB
 
 - Same as the [PostgreSQL driver](#postgresql) (see below)
@@ -147,3 +171,5 @@ Other drivers below don't require any setup prior to running Versipellis.
 - Documentation:
 
   - <https://docs.teradata.com/r/Enterprise_IntelliFlex_Lake_VMware/ODBC-Driver-for-Teradata-User-Guide-20.00>
+
+[^1]: Compare <https://docs.aws.amazon.com/redshift/latest/mgmt/jdbc20-configuration-options.html#jdbc20-sslmode-option> with <https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-SSLMODE>
