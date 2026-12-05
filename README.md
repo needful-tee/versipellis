@@ -99,6 +99,7 @@ CGO_ENABLED=1 go build -tags=odbc ./cmd/versi && ./versi -h
 
 Supported SQL-based databases:
 
+- Amazon Redshift
 - CockroachDB
 - MariaDB
 - Microsoft SQL Server

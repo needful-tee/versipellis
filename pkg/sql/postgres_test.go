@@ -3,7 +3,10 @@ package sql
 import (
 	"context"
 	"errors"
+	"net"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -63,6 +66,381 @@ func TestCollectorConnectToPostgres(t *testing.T) {
 				t.Error("Collector.connectToPostgres() usingPG = false, want true")
 			}
 		})
+	}
+}
+
+func TestCollectorConnectToPostgresConnStrings(t *testing.T) {
+	t.Parallel()
+
+	// A canceled context makes the ping fail before dialing, so a parsed connection string fails with
+	// [context.Canceled], one that pgx can't parse fails with [pgconn.ParseConfigError], and an invalid
+	// Redshift URI is rejected before reaching pgx, so it fails with neither.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	tests := []struct {
+		name        string
+		conn        string
+		wantParse   bool // Whether pgx should fail to parse the connection string.
+		wantInvalid bool // Whether the connection string should be rejected before reaching pgx.
+	}{
+		{
+			name: "postgres_url",
+			conn: "postgres://user@127.0.0.1:1/dbname",
+		},
+		{
+			name: "postgresql_url",
+			conn: "postgresql://user@127.0.0.1:1/dbname",
+		},
+		{
+			// Without query parameters: pgx parses any non-postgres URL that contains "=" as
+			// keyword/value pairs, so it wouldn't fail to parse even without the scheme rewrite.
+			name: "redshift_url",
+			conn: "redshift://user@127.0.0.1:1/dev",
+		},
+		{
+			name: "redshift_jdbc_url",
+			conn: "jdbc:redshift://user@127.0.0.1:1/dev",
+		},
+		{
+			// An unescaped "%" is an invalid URL, which must not be parsed as keyword/value pairs instead.
+			name:        "redshift_invalid_url",
+			conn:        "redshift://user:p%w@127.0.0.1:1/dev?sslmode=disable",
+			wantInvalid: true,
+		},
+		{
+			// Invalid parameters must be reported, not dropped.
+			name:      "redshift_invalid_parameter",
+			conn:      "redshift://user@127.0.0.1:1/dev?application_name=%zz&sslmode=disable",
+			wantParse: true,
+		},
+		{
+			name: "keyword_value",
+			conn: "host=127.0.0.1 port=1 user=user dbname=dev",
+		},
+		{
+			name:      "unsupported_scheme",
+			conn:      "mysql://user@127.0.0.1:1/dbname",
+			wantParse: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			c := &Collector{conn: tt.conn}
+			err := c.connectToPostgres(ctx)
+			if err == nil {
+				t.Fatal("Collector.connectToPostgres() error = nil, want an error")
+			}
+
+			_, isParseErr := errors.AsType[*pgconn.ParseConfigError](err)
+			if isParseErr != tt.wantParse {
+				t.Errorf("Collector.connectToPostgres() error = %v, want parse error: %v", err, tt.wantParse)
+			}
+			if isPingErr := errors.Is(err, context.Canceled); isPingErr != (!tt.wantParse && !tt.wantInvalid) {
+				t.Errorf("Collector.connectToPostgres() error = %v, want ping error: %v", err, !isPingErr)
+			}
+			if c.usingPG || c.pgPool != nil {
+				t.Error("Collector.connectToPostgres() kept a pool after failing")
+			}
+		})
+	}
+}
+
+func TestRedshiftURI(t *testing.T) {
+	t.Parallel()
+
+	type want struct {
+		host, db, user, pass, app string
+		port                      uint16
+		fallbackHosts             []string
+	}
+
+	tests := []struct {
+		name string
+		conn string
+		want want
+	}{
+		{
+			name: "postgres_url_keeps_default_port",
+			conn: "postgres://usr@pg.example.com/db?sslmode=disable",
+			want: want{host: "pg.example.com", port: 5432, db: "db", user: "usr"},
+		},
+		{
+			name: "redshift_default_port",
+			//gosec:disable G101 // Unit test.
+			conn: "redshift://usr:pwd@rs.example.com/dev?sslmode=disable&application_name=versi",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "pwd", app: "versi"},
+		},
+		{
+			name: "redshift_explicit_port",
+			conn: "redshift://usr@rs.example.com:5440/dev?sslmode=disable",
+			want: want{host: "rs.example.com", port: 5440, db: "dev", user: "usr"},
+		},
+		{
+			name: "redshift_without_database_or_params",
+			conn: "redshift://usr@rs.example.com",
+			want: want{host: "rs.example.com", port: 5439, db: "", user: "usr"},
+		},
+		{
+			name: "redshift_ipv6_explicit_port",
+			conn: "redshift://usr@[::1]:5440/dev?sslmode=disable",
+			want: want{host: "::1", port: 5440, db: "dev", user: "usr"},
+		},
+		{
+			name: "redshift_multiple_hosts",
+			conn: "redshift://usr@rs1.example.com,rs2.example.com:5440/dev?sslmode=disable",
+			want: want{
+				host: "rs1.example.com", port: 5439, db: "dev", user: "usr",
+				fallbackHosts: []string{"rs2.example.com:5440"},
+			},
+		},
+		{
+			name: "jdbc_question_mark_and_ampersand",
+			conn: "jdbc:redshift://usr@rs.example.com:5440/dev?sslmode=disable&application_name=versi",
+			want: want{host: "rs.example.com", port: 5440, db: "dev", user: "usr", app: "versi"},
+		},
+		{
+			name: "jdbc_semicolons",
+			conn: "jdbc:redshift://usr@rs.example.com/dev;sslmode=disable;application_name=versi",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", app: "versi"},
+		},
+		{
+			name: "jdbc_semicolon_after_question_mark",
+			conn: "jdbc:redshift://usr@rs.example.com/dev?sslmode=disable;application_name=versi",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", app: "versi"},
+		},
+		{
+			name: "redshift_ipv6_default_port",
+			conn: "redshift://usr@[::1]/dev?sslmode=disable",
+			want: want{host: "::1", port: 5439, db: "dev", user: "usr"},
+		},
+		{
+			name: "jdbc_semicolons_without_database",
+			conn: "jdbc:redshift://usr@rs.example.com;sslmode=disable;application_name=100%25",
+			want: want{host: "rs.example.com", port: 5439, db: "", user: "usr", app: "100%"},
+		},
+		{
+			name: "redshift_numeric_host",
+			conn: "redshift://usr@2130706433/dev?sslmode=disable",
+			want: want{host: "2130706433", port: 5439, db: "dev", user: "usr"},
+		},
+		{
+			name: "port_parameters_override_default_port",
+			conn: "redshift://usr@rs1.example.com,rs2.example.com/dev?sslmode=disable&port=5440,5441",
+			want: want{
+				host: "rs1.example.com", port: 5440, db: "dev", user: "usr",
+				fallbackHosts: []string{"rs2.example.com:5441"},
+			},
+		},
+		{
+			name: "port_parameter_instead_of_default_port",
+			conn: "jdbc:redshift://usr@rs.example.com/dev;port=5440;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5440, db: "dev", user: "usr"},
+		},
+		{
+			name: "escaped_parameter_values_decoded_once",
+			conn: "jdbc:redshift://usr@rs.example.com/dev;sslmode=disable;application_name=100%25%2520",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", app: "100%%20"},
+		},
+		{
+			name: "escaped_semicolon_in_database",
+			conn: "redshift://usr@rs.example.com/de%3Bv;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "de;v", user: "usr"},
+		},
+		{
+			name: "semicolon_in_password",
+			conn: "redshift://usr:p;w@rs.example.com/dev;sslmode=disable",
+			want: want{host: "rs.example.com", port: 5439, db: "dev", user: "usr", pass: "p;w"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := parseRedshiftURI(tt.conn)
+			if err != nil {
+				t.Fatalf("parseRedshiftURI() error: %v", err)
+			}
+
+			var fallbackHosts []string
+			for _, fb := range cfg.Fallbacks {
+				if fb.Host == cfg.Host && fb.Port == cfg.Port {
+					continue // Same host without TLS (the default "sslmode" is "prefer").
+				}
+				fallbackHosts = append(fallbackHosts, net.JoinHostPort(fb.Host, strconv.Itoa(int(fb.Port))))
+			}
+			got := want{
+				host: cfg.Host, port: cfg.Port, db: cfg.Database, user: cfg.User, pass: cfg.Password,
+				app: cfg.RuntimeParams["application_name"], fallbackHosts: fallbackHosts,
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("redshiftURI(%q) parsed as %+v, want %+v", tt.conn, got, tt.want)
+			}
+			if cfg.TLSConfig != nil && strings.Contains(tt.conn, "sslmode=disable") {
+				t.Error("sslmode=disable parameter was lost")
+			}
+		})
+	}
+}
+
+func TestRedshiftURIParams(t *testing.T) {
+	t.Parallel()
+
+	type want struct {
+		user, pass, app string
+		port            uint16
+		tls, verify     bool
+		plaintext       bool // Whether an unencrypted connection may be attempted.
+	}
+
+	const prefix = "jdbc:redshift://rs.example.com/dev"
+
+	tests := []struct {
+		name string
+		conn string
+		want want
+	}{
+		{
+			name: "jdbc_names",
+			conn: prefix + ";UID=usr;PWD=p%20w;ApplicationName=versi;ssl=false",
+			want: want{user: "usr", pass: "p w", app: "versi", port: 5439, plaintext: true},
+		},
+		{
+			name: "jdbc_names_are_case_insensitive",
+			conn: prefix + "?uid=usr&Pwd=pwd&APPLICATIONNAME=versi&SSL=FALSE&PORT=5440",
+			want: want{user: "usr", pass: "pwd", app: "versi", port: 5440, plaintext: true},
+		},
+		{
+			name: "postgres_names",
+			conn: prefix + "?user=usr&password=pwd&application_name=versi&sslmode=disable",
+			want: want{user: "usr", pass: "pwd", app: "versi", port: 5439, plaintext: true},
+		},
+		{
+			name: "parameters_override_userinfo",
+			conn: "redshift://other:other@rs.example.com/dev;UID=usr;PWD=pwd;ssl=false",
+			want: want{user: "usr", pass: "pwd", port: 5439, plaintext: true},
+		},
+		{
+			name: "ssl_true_verifies_server",
+			conn: prefix + ";UID=usr;ssl=true",
+			want: want{user: "usr", port: 5439, tls: true, verify: true},
+		},
+		{
+			name: "sslmode_overrides_ssl_true",
+			conn: prefix + ";UID=usr;ssl=true;SSLMode=require",
+			want: want{user: "usr", port: 5439, tls: true},
+		},
+		{
+			name: "sslmode_overrides_ssl_false",
+			conn: prefix + ";UID=usr;sslmode=require;ssl=false",
+			want: want{user: "usr", port: 5439, tls: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := parseRedshiftURI(tt.conn)
+			if err != nil {
+				t.Fatalf("parseRedshiftURI() error: %v", err)
+			}
+
+			got := want{
+				user: cfg.User, pass: cfg.Password, app: cfg.RuntimeParams["application_name"], port: cfg.Port,
+				tls: cfg.TLSConfig != nil, verify: cfg.TLSConfig != nil && !cfg.TLSConfig.InsecureSkipVerify,
+				plaintext: cfg.TLSConfig == nil,
+			}
+			for _, fb := range cfg.Fallbacks {
+				got.plaintext = got.plaintext || fb.TLSConfig == nil
+			}
+			if got != tt.want {
+				t.Errorf("redshiftURI(%q) parsed as %+v, want %+v", tt.conn, got, tt.want)
+			}
+			// Untranslated parameters are sent to the server, which rejects unrecognized ones.
+			delete(cfg.RuntimeParams, "application_name")
+			if len(cfg.RuntimeParams) > 0 {
+				t.Errorf("redshiftURI(%q) left untranslated parameters: %v", tt.conn, cfg.RuntimeParams)
+			}
+
+			// With duplicate parameters, the result would depend on which one pgx picks.
+			uri, err := redshiftURI(tt.conn)
+			if err != nil {
+				t.Fatalf("redshiftURI() error: %v", err)
+			}
+			if n := strings.Count(uri, "sslmode="); n > 1 {
+				t.Errorf("redshiftURI(%q) has %d sslmode parameters, want at most 1", tt.conn, n)
+			}
+		})
+	}
+}
+
+func TestRedshiftURIRedactsPasswordInErrors(t *testing.T) {
+	t.Parallel()
+
+	const secret = "s3cr3t-value"
+
+	tests := []struct {
+		name string
+		conn string
+	}{
+		{
+			name: "invalid_uri",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=" + secret + ";ssl=%zz",
+		},
+		{
+			name: "invalid_uri_with_userinfo",
+			conn: "redshift://usr:" + secret + "@rs.example.com/dev;ssl=%zz",
+		},
+		{
+			name: "invalid_parameter_value",
+			conn: "jdbc:redshift://rs.example.com/dev;UID=usr;PWD=" + secret + ";connect_timeout=never",
+		},
+		{
+			name: "invalid_parameter_escaping",
+			conn: "jdbc:redshift://rs.example.com/dev?UID=usr&PWD=" + secret + "&ApplicationName=%zz",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := parseRedshiftURI(tt.conn)
+			if err == nil {
+				t.Fatal("parseRedshiftURI() error = nil, want an error")
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("parseRedshiftURI() error exposes the password: %v", err)
+			}
+		})
+	}
+}
+
+// parseRedshiftURI returns the configuration that pgx gets from the given connection string.
+func parseRedshiftURI(conn string) (*pgconn.Config, error) {
+	uri, err := redshiftURI(conn)
+	if err != nil {
+		return nil, err
+	}
+	return pgconn.ParseConfig(uri) //nolint:wrapcheck // Test helper, callers check the error as-is.
+}
+
+func TestRedshiftURIUnchanged(t *testing.T) {
+	t.Parallel()
+
+	tests := []string{
+		"",
+		"postgres://usr@pg.example.com/db;x",
+		"postgresql://usr@pg.example.com/db",
+		"host=rs.example.com user=usr dbname=dev",
+		"host=rs.example.com options=redshift://x;y",
+		"jdbc:postgresql://pg.example.com/db",
+	}
+	for _, conn := range tests {
+		if got, err := redshiftURI(conn); err != nil || got != conn {
+			t.Errorf("redshiftURI(%q) = %q, %v, want it unchanged", conn, got, err)
+		}
 	}
 }
 

@@ -319,6 +319,7 @@ func TestCollectorConnectionStringError(t *testing.T) {
 		DriverTypeOracle,
 		DriverTypePostgres,
 		DriverTypePostgreSQL,
+		DriverTypeRedshift,
 		DriverTypeSAPHANA,
 	}
 	for _, driver := range tests {
