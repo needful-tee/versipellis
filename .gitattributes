@@ -1,0 +1,23 @@
+# Auto-detect text files and normalize line endings to LF on commit.
+* text=auto
+
+# More LF enforcement, even in Windows checkouts: CRLF breaks shell
+# scripts and Dockerfiles in Linux containers, and gofmt expects LF.
+*.go         text eol=lf diff=golang
+*.sh         text eol=lf
+Dockerfile.* text eol=lf
+
+# Embedded in the executable (see pkg/auth/web.go): always LF, even in
+# Windows checkouts, so the CSP hash doesn't depend on the build platform.
+/pkg/auth/web/result.* text eol=lf
+
+# Collapsed in GitHub diffs.
+go.sum linguist-generated
+
+# Headings in hunk headers.
+*.md diff=markdown
+
+# Binary files: no line-ending conversion, and no textual diffs or merges.
+*.ico binary
+*.jpg binary
+*.png binary
