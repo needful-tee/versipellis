@@ -1,10 +1,11 @@
-name: Release
+name: Release build
 
-# https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#release
-# https://github.com/marketplace/actions/goreleaser-action#run-on-new-tag
+# Called by release-trigger.yml. The build and its attestation run in this reusable workflow,
+# isolated from the calling one, which is what raises the provenance from SLSA Build L2 to L3:
+# https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating
+# https://slsa.dev/spec/v1.2/build-track-basics#build-l3-hardened-builds
 on:
-  release:
-    types: [published]
+  workflow_call:
 
 permissions:
   contents: read
@@ -58,10 +59,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        # The same Sigstore bundle under two names: it wraps an in-toto statement (SLSA provenance),
+        # and OpenSSF Scorecard recognizes provenance only by the ".intoto.jsonl" suffix.
         run: |
           SIGSTORE_PATH="${RUNNER_TEMP}/versipellis_${RELEASE_TAG}_attestation.sigstore.json"
+          INTOTO_PATH="${RUNNER_TEMP}/versipellis_${RELEASE_TAG}.intoto.jsonl"
           cp "${ATTESTATION_BUNDLE}" "${SIGSTORE_PATH}"
-          gh release upload --clobber "${RELEASE_TAG}" "${SIGSTORE_PATH}"
+          cp "${ATTESTATION_BUNDLE}" "${INTOTO_PATH}"
+          gh release upload --clobber "${RELEASE_TAG}" "${SIGSTORE_PATH}" "${INTOTO_PATH}"
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

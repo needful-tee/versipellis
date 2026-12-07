@@ -1,0 +1,23 @@
+name: Release
+
+# https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#release
+# https://github.com/marketplace/actions/goreleaser-action#run-on-new-tag
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    uses: ./.github/workflows/release.yml
+    # A called workflow can't get more permissions than its caller grants.
+    permissions:
+      contents: write # GoReleaser
+      packages: write # Docker
+      # Attestation
+      id-token: write
+      attestations: write
+      artifact-metadata: write
