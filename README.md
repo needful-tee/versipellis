@@ -65,6 +65,15 @@ docker run -d --name my-versi-container \
   - [Oracle Instant Client (basic lite)](https://www.oracle.com/database/technologies/instant-client.html) - needed only for Oracle Database
   - [unixODBC](https://github.com/alexbrainman/odbc/wiki) - needed only for ODBC, and only on Linux and macOS
 
+Each release has a [GitHub artifact attestation](https://github.com/needful-tee/versipellis/attestations) (SLSA build provenance), which is also attached to it as a `.intoto.jsonl` file (a Sigstore bundle). To verify a downloaded archive, use the [GitHub CLI](https://cli.github.com/):
+
+```shell
+gh attestation verify versipellis_<version>_<os>_<arch>.tar.gz --repo needful-tee/versipellis \
+   --signer-workflow needful-tee/versipellis/.github/workflows/release.yml
+```
+
+Add `--bundle versipellis_v<version>.intoto.jsonl` to check the archive against the downloaded file instead of fetching the attestation from GitHub.
+
 ### Installation Option 3: Build From Source
 
 Required Go version: [1.27](https://go.dev/dl/)
