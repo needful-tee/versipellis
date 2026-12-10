@@ -98,8 +98,6 @@ linters:
       forbid-mutex: true
     errcheck:
       check-type-assertions: true
-      exclude-functions:
-        - encoding/json/v2.MarshalEncode
     errchkjson:
       check-error-free-encoding: true
     goconst:
@@ -118,10 +116,6 @@ linters:
     godot:
       scope: all
       capital: true
-      exclude:
-        - "^BUG:"
-        - "^FIXME:"
-        - "^TODO:"
     govet:
       enable-all: true
       disable:
