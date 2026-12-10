@@ -2,68 +2,83 @@ version: "2"
 
 linters:
   enable:
-    - asasalint
-    - asciicheck
-    - bidichk
-    - bodyclose
-    - canonicalheader
-    - containedctx
-    - contextcheck
-    - copyloopvar
-    - depguard
-    - dupl
-    - dupword
-    - embeddedstructfieldcheck
+    # Default
     - errcheck
-    - errchkjson
-    - errname
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+    # Autofix
+    - copyloopvar
+    - dupword
+    - godot
+    - misspell
+    - nolintlint
+    - usestdlibvars
+
+    # Slow autofix
+    - canonicalheader
     - errorlint
     - exptostd
     - fatcontext
-    - gocheckcompilerdirectives
-    - goconst
     - gocritic
-    - godoclint
-    - godot
-    - godox
-    - gosec
-    - gosmopolitan
-    - govet
     - iface
     - importas
-    - ineffassign
     - intrange
     - mirror
-    - misspell
     - modernize
+    - perfsprint
+    - protogetter
+    - revive
+    - sloglint
+    - usetesting
+
+    # Fast
+    - asciicheck
+    - bidichk
+    - depguard
+    - dupl
+    - embeddedstructfieldcheck
+    - gocheckcompilerdirectives
+    - godoclint
+    - godox
+    - grouper
+    - inamedparam
+    - nosprintfhostport
+    - testableexamples
+
+    # Slow
+    - asasalint
+    - bodyclose
+    - clickhouselint
+    - containedctx
+    - contextcheck
+    - errchkjson
+    - errname
+    - goconst
+    - gosec
+    - gosmopolitan
     - musttag
     - noctx
-    - nolintlint
-    - nosprintfhostport
     - paralleltest
-    - perfsprint
     - predeclared
-    - protogetter
     - recvcheck
-    - revive
     - rowserrcheck
-    - sloglint
+    - spancheck
     - sqlclosecheck
-    - staticcheck
     - thelper
     - tparallel
     - unconvert
     - unparam
-    - unused
-    - usestdlibvars
-    - usetesting
+    - wastedassign
     - wrapcheck
 
   exclusions:
     rules:
       - linters:
           - errcheck
-        source: "defer .*Close()"
+        source: "defer .*Close"
 
   settings:
     depguard:
@@ -79,8 +94,14 @@ linters:
               desc: use log/slog instead
             - pkg: go.uber.org/zap
               desc: use log/slog instead
+    embeddedstructfieldcheck:
+      forbid-mutex: true
     errcheck:
       check-type-assertions: true
+      exclude-functions:
+        - encoding/json/v2.MarshalEncode
+    errchkjson:
+      check-error-free-encoding: true
     goconst:
       ignore-tests: true
     gocritic:
@@ -97,15 +118,24 @@ linters:
     godot:
       scope: all
       capital: true
+      exclude:
+        - "^BUG:"
+        - "^FIXME:"
+        - "^TODO:"
     govet:
       enable-all: true
       disable:
         - fieldalignment
         - shadow
+    grouper:
+      import-require-single-import: true
+      import-require-grouping: true
     iface:
       enable:
         - identical
         - unexported
+    importas:
+      no-extra-aliases: true
     misspell:
       locale: US
     nolintlint:
@@ -150,4 +180,6 @@ formatters:
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
+  # Autofix by default in local runs. CI and AI code reviews override
+  # this with "--fix=false", to report issues instead of hiding them.
   fix: true

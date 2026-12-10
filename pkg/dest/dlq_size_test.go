@@ -439,7 +439,7 @@ func TestDLQSizeUnreadableEntries(t *testing.T) {
 	if err := os.Chmod(unreadable, 0); err != nil {
 		t.Fatalf("os.Chmod() error = %v", err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(unreadable, dirPermissions) }) // Allow [testing.T.TempDir] cleanup.
+	t.Cleanup(func() { _ = os.Chmod(unreadable, dirPermissions) }) //gosec:disable G302 // Allow [testing.T.TempDir] cleanup.
 
 	if _, ok := d.measureSize(); !ok {
 		t.Error("measureSize() with an unreadable subdirectory = false, want true")
