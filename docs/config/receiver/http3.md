@@ -31,7 +31,7 @@
 
 - Optional
 - Default: `"5s"` (5 seconds)
-- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes), and `s` (seconds)
+- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes) and `s` (seconds)
 - Special case: `"0"` and negative values (e.g., `"-1s"`) = no server-side timeout
 
 `format` - discard all HTTP headers, pass only the HTTP body
@@ -44,7 +44,7 @@
   - `"ndjson"` ([NDJSON](https://ndjson.com/), a.k.a. JSONL)
   - `"raw"` (opaque byte payload)
 - This format is a downstream preference...
-  - It does not have to be identical to the body's own content type, for example: you can receive JSON and pass it as NDJSON, and vice versa
+  - It does not have to be identical to the body's own content type; for example, you can receive JSON and pass it as NDJSON, and vice versa
   - Either way, the configured [sender](../sender/README.md) may override this
 - If the body can't be parsed in the configured format, the entire HTTP request is sent to the [Dead-Letter Queue (DLQ)](../../dead_letter_queue.md), and the client receives a `422 Unprocessable Content` response
 

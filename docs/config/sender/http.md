@@ -68,7 +68,7 @@
 
 - Optional
 - Default: `"5s"` (5 seconds)
-- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes), and `s` (seconds)
+- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes) and `s` (seconds)
 - Special case: `"0"` and negative values (e.g., `"-1s"`) = no client-side timeout
 
 `format` - convert structured data into a specific content type
@@ -88,16 +88,16 @@
 - Optional
 - Default: `100`
 - Valid range: any positive integer between `1` (no concurrency) and `200`
-- Integer values out of bounds in either direction are normalized to the maximum
+- Out-of-bounds values in either direction are normalized to the maximum
 - If the sender is at its concurrency limit when a new request needs to start,  
   the request is **delayed until a slot is available, not rejected/dropped**
 - Each request keeps its slot until it completes, including its retries
 
 > [!WARNING]
 >
-> - Concurrency limit (at any time, unrelated to duration or retries) ≠ requests per second
-> - Data that is still blocked when a shutdown begins is moved to the [Dead-Letter Queue (DLQ)](../../dead_letter_queue.md), like all delivery failures, instead of delaying the shutdown
-> - Data that doesn't exceed the concurrency limit, including the last pending batch, is still sent
+> - Concurrency limit (at any time, unrelated to duration or retries) ≠ requests per second.
+> - Data that is still blocked when a shutdown begins is moved to the [Dead-Letter Queue (DLQ)](../../dead_letter_queue.md), like all delivery failures, instead of delaying the shutdown.
+> - Data that doesn't exceed the concurrency limit, including the last pending batch, is still sent.
 
 ## `[sender.http.auth]` Sub-Section
 

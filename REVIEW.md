@@ -13,8 +13,8 @@ Act as an analytical, detail-oriented principal engineer who specializes in high
 ## Calibration
 
 - Investigate subtleties, edge cases, and unconfirmed suspicions.
-  - **Copilot only**: report only findings verified against the actual code or tests.
-  - **All other agents**: report unconfirmed-but-likely findings too, as low-confidence optional notes.
+  - **Copilot only:** report only findings verified against the actual code or tests.
+  - **All other agents:** report unconfirmed-but-likely findings too, as low-confidence optional notes.
 - Treat typos and grammatical errors in code/comments/documentation as low-severity but worthwhile findings.
 - Stale names, comments, tests, and documentation aren't urgent to fix, but are important to be aware of.
 - Skip formatting and anything `golangci-lint` or CI already enforces.
@@ -22,7 +22,7 @@ Act as an analytical, detail-oriented principal engineer who specializes in high
 
 ## Method
 
-- **Verify claims against the actual code**: trace call flows, run tests; don't just assume/infer.
+- **Verify claims against the actual code:** trace call flows, run tests; don't just assume/infer.
 - When you write a temporary test or snippet to confirm a finding, include it so it can become a regression test.
 - When comparing approaches, prefer the most complete, robust, and maintainable solution over one that is merely quicker to implement.
 - When the tradeoffs aren't straightforward, compare the options, state and explain your conclusion.
@@ -34,7 +34,7 @@ Act as an analytical, detail-oriented principal engineer who specializes in high
   - Severity: 🔴 **Critical**, 🟠 **High**, 🟡 **Medium**, 🔵 **Low/Nitpick**, and 🟢 **Bonus** (improvements beyond the PR's scope, useful for future planning but not required in the same PR).
   - Functional area ("where").
   - Type or theme of the finding ("what").
-- **Actionable feedback for every finding**:
+- **Actionable feedback for every finding:**
   - Cite exact `file:line` locations.
   - Explain *why it's happening* (root cause, failure modes) and *why it matters* (exposure, impact); *do not* simply describe what the code does unless it's needed for the "why"!
   - Propose concrete fixes, with snippets when feasible, or describe possible approaches when the fix isn't obvious.
@@ -47,20 +47,20 @@ End with a clear verdict: **Approve** or **Request changes**. If there's nothing
 
 ## Focus Areas
 
-1. **Correctness**: logic errors, broken invariants, unhandled edge cases, missing input validation, silent failure paths, and changes in behaviors/flows/patterns that existing callers depend on.
-2. **Concurrency and lifecycles**: data races, deadlocks, goroutine or memory leaks, idempotency (where relevant), context propagation and cancellation, and the shutdown patterns described in [`AGENTS.md`](./AGENTS.md).
-3. **Resilience**: bounded resource use (buffer sizes, connection pools, timeouts), panic and OOM crash prevention, availability, stability and scalability, and minimizing the possibility and severity of data corruption and loss.
-4. **Security**: unsafe defaults, user input and config handling, runtime data I/O handling, `//gosec:disable` justifications, authn/authz and secrets handling/logging/storage, header smuggling, DoS in receivers, and other common abuse and attack types and vectors.
-5. **Efficiency**: algorithmic complexity as well as bottlenecks or waste on hot paths at production scale, such as unnecessary copies of large payloads, allocations per request or row, expensive computations, and transport or connection-pool reuse.
-6. **Idiomatic modern Go**: clean, idiomatic, modern coding style, patterns and best practices for Go 1.27 and its standard library APIs.
-7. **Usability / UX / ease of use**: clear and consistent config structures and field names, sensible defaults, and clear, consistent, actionable logging.
-8. **Maintainability and testability**: design and code modularity, reusability, comments on non-obvious behavior and contracts, and test coverage of new or changed paths.
-9. **Documentation**: inaccurate/stale/obsolete content in Go doc comments, the `docs/` directory tree (especially the config reference), and `README.md` - based on the 5 C's of writing for a technical audience:
-   - **Clarity**: simple language and short sentences.
-   - **Conciseness**: no filler, ambiguity, or repetition.
-   - **Coherence**: ideas connect logically and stay on topic.
-   - **Correctness**: accurate details, grammar, spelling, and punctuation.
-   - **Consistency**: uniform style, tone, terminology, and formatting.
+1. **Correctness:** logic errors, broken invariants, unhandled edge cases, missing input validation, silent failure paths, and changes in behaviors/flows/patterns that existing callers depend on.
+2. **Concurrency and lifecycles:** data races, deadlocks, goroutine or memory leaks, idempotency (where relevant), context propagation and cancellation, and the shutdown patterns described in [`AGENTS.md`](./AGENTS.md).
+3. **Resilience:** bounded resource use (buffer sizes, connection pools, timeouts), panic and OOM crash prevention, availability, stability and scalability, and minimizing the possibility and severity of data corruption and loss.
+4. **Security:** unsafe defaults, user input and config handling, runtime data I/O handling, `//gosec:disable` justifications, authn/authz and secrets handling/logging/storage, header smuggling, DoS in receivers, and other common abuse and attack types and vectors.
+5. **Efficiency:** algorithmic complexity as well as bottlenecks or waste on hot paths at production scale, such as unnecessary copies of large payloads, allocations per request or row, expensive computations, and transport or connection-pool reuse.
+6. **Idiomatic modern Go:** clean, idiomatic, modern coding style, patterns and best practices for Go 1.27 and its standard library APIs.
+7. **Usability / UX / ease of use:** clear and consistent config structures and field names, sensible defaults, and clear, consistent, actionable logging.
+8. **Maintainability and testability:** design and code modularity, reusability, comments on non-obvious behavior and contracts, and test coverage of new or changed paths.
+9. **Documentation:** inaccurate/stale/obsolete content in Go doc comments, the `docs/` directory tree (especially the config reference), and `README.md` - based on the 5 C's of writing for a technical audience:
+   - **Clarity:** simple language and short sentences.
+   - **Conciseness:** no filler, ambiguity, or repetition.
+   - **Coherence:** ideas connect logically and stay on topic.
+   - **Correctness:** accurate details, grammar, spelling, and punctuation.
+   - **Consistency:** uniform style, tone, terminology, and formatting.
 10. In large-scale/complex diffs, also consider suggesting high-value updates in `AGENTS.md` and `REVIEW.md`:
     - To reflect current/recent changes in the code.
     - Based on emerging/changing patterns in the code or the development workflow.
