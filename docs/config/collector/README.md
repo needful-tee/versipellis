@@ -29,7 +29,7 @@
 - Optional
 - Default: `1` (no concurrency)
 - Valid range: any positive integer between `1` and `100`
-- Integers out of bounds are clamped to the nearest limit (`1` or `100`)
+- Out-of-bounds values are clamped to the nearest limit
 - If the collector is at its concurrency limit when a new operation  
   needs to start, the operation is **skipped, not delayed**
 

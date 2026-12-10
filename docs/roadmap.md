@@ -16,7 +16,7 @@ This is the high-level plan for features that are expected to be released within
 
 ## 3-6 Months
 
-1. Dynamic evaluation of configuration expressions (e.g., secrets management & data checkpointing)
+1. Support dynamic evaluation of configuration expressions (e.g., secrets management & data checkpointing)
 
 2. Support multi-step data collection (using one collector's results to populate another collector's query)
 
