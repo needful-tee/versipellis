@@ -16,9 +16,9 @@ Versipellis supports the cronspec syntax `"MIN HRS DOM MON DOW"` (a string of 5 
 
 Notes:
 
-1. `0` is not allowed
-2. String values are case-insensitive
-3. `7` is also allowed, it's equivalent to `0` and `Sun`
+1. `0` is not allowed.
+2. String values are case insensitive.
+3. `7` is also allowed; it's equivalent to `0` and `Sun`.
 
 In addition, all the fields support specifying multiple values:
 
@@ -32,8 +32,8 @@ Wildcards (`*`) and ranges (`A-B`) also support an optional step suffix (`/N`) w
 
 Examples:
 
-- `*/15` in the Minutes field is equivalent to `0,15,30,45`
-- `1-5/2` in the Days-of-Week field is the same as `1,3,5` and `Mon,Wed,Fri`
+- `*/15` in the Minutes field is equivalent to `0,15,30,45`.
+- `1-5/2` in the Days-of-Week field is the same as `1,3,5` and `Mon,Wed,Fri`.
 
 If both the Days-of-Month and Days-of-Week fields are restricted (i.e., neither of them is `*`), a match occurs when **either** field matches the current time.
 
@@ -59,10 +59,10 @@ Versipellis also supports these predefined schedule aliases/nicknames, in accord
 
 The scheduler handles Daylight Saving Time (DST) transitions in the following way:
 
-- "Spring forward": a scheduled time that falls into a DST gap (an hour that does not exist) is **skipped**
-- "Fall back": a scheduled time that occurs twice, but with different time offsets (DST overlap) runs **twice**
+- "Spring forward": a scheduled time that falls into a DST gap (an hour that does not exist) is **skipped**.
+- "Fall back": a scheduled time that occurs twice, but with different time offsets (DST overlap), runs **twice**.
 
 In other words, the scheduler prioritizes a consistent cadence and accuracy of execution times over the number of executions per unit of time.
 
 > [!TIP]
-> It's recommended to use the default [UTC](https://en.wikipedia.org/wiki/UTC+00:00) instead of any timezone which is sensitive to DST transitions.
+> It's recommended to use the default [UTC](https://en.wikipedia.org/wiki/UTC+00:00) instead of any time zone that is sensitive to DST transitions.

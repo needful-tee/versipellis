@@ -69,7 +69,7 @@
 
 - Optional
 - Default: `"5s"` (5 seconds)
-- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes), and `s` (seconds)
+- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes) and `s` (seconds)
 - Special case: `"0"` and negative values (e.g., `"-1s"`) = no client-side timeout
 
 `format` - convert structured data into a specific content type
@@ -96,9 +96,9 @@
 
 > [!WARNING]
 >
-> - Concurrency limit (at any time, unrelated to duration or retries) ≠ requests per second
-> - Data that is still blocked when a shutdown begins is moved to the [Dead-Letter Queue (DLQ)](../../dead_letter_queue.md), like all delivery failures, instead of delaying the shutdown
-> - Data that doesn't exceed the concurrency limit, including the last pending batch, is still sent
+> - Concurrency limit (at any time, unrelated to duration or retries) ≠ requests per second.
+> - Data that is still blocked when a shutdown begins is moved to the [Dead-Letter Queue (DLQ)](../../dead_letter_queue.md), like all delivery failures, instead of delaying the shutdown.
+> - Data that doesn't exceed the concurrency limit, including the last pending batch, is still sent.
 
 ## `[sender.http3.auth]` Sub-Section
 

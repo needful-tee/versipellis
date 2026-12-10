@@ -7,7 +7,7 @@ This sub-section can be added to:
 - [HTTP](./collector/http.md) and [HTTP/3](./collector/http3.md) collectors
 - [HTTP](./sender/http.md) and [HTTP/3](./sender/http3.md) senders
 
-It is entirely optional, but some fields may be required in some use-cases.
+It is entirely optional, but some fields may be required in some use cases.
 
 `type` - which type of authentication/authorization to use
 
@@ -53,18 +53,18 @@ It is entirely optional, but some fields may be required in some use-cases.
 - Required when `type = "static"`
 - Has no effect otherwise
 
-**Example 1**: static bearer token (based on [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750), but without any OAuth flow)
+**Example 1:** static bearer token (based on [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750), but without any OAuth flow)
 
 - `static_secret = "..."`
 - Resulting HTTP header: `Authorization: Bearer ...`
 
-**Example 2**: Splunk HEC (based on [Splunk documentation](https://help.splunk.com/en?resourceId=Splunk_Data_UsetheHTTPEventCollector))
+**Example 2:** Splunk HEC (based on [Splunk documentation](https://help.splunk.com/en?resourceId=Splunk_Data_UsetheHTTPEventCollector))
 
 - `static_prefix = "Splunk"`
 - `static_secret = "..."`
 - Resulting HTTP header: `Authorization: Splunk ...`
 
-**Example 3**: legacy Anthropic API (based on [Claude API documentation](https://platform.claude.com/docs/en/manage-claude/authentication))
+**Example 3:** legacy Anthropic API (based on [Claude API documentation](https://platform.claude.com/docs/en/manage-claude/authentication))
 
 - `static_header = "x-api-key"`
 - `static_prefix = ""`
@@ -195,7 +195,7 @@ It is entirely optional, but some fields may be required in some use-cases.
 
 - Optional
 - Default: `"5m"` (5 minutes)
-- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes), and `s` (seconds)
+- Format: string containing decimal numbers, each with a unit suffix, e.g., `m` (minutes) and `s` (seconds)
 - Valid range: between `"60s"` (1 minute) and `"1h"` (1 hour)
 - Out-of-bounds values are clamped to the nearest limit
 

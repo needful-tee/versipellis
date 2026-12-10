@@ -2,7 +2,7 @@
 
 ## Additional Setup Instructions
 
-- ODBC: <https://github.com/alexbrainman/odbc/wiki>
+- ODBC: see <https://github.com/alexbrainman/odbc/wiki>
 
 - Oracle Database: install the [Oracle Instant Client (basic lite)](https://www.oracle.com/database/technologies/instant-client.html)
 
@@ -15,14 +15,14 @@ Other drivers below don't require any setup prior to running Versipellis.
 - Same as the [PostgreSQL driver](#postgresql) (see below)
 - The URI schemes `redshift://` and `jdbc:redshift://` are also supported,  
   and when (and only when) these URI schemes are used:
-  - The default port is `5439` instead of PostgreSQL's `5432`
-  - The default `sslmode` is `verify-full` instead of PostgreSQL's `prefer`
-  - Parameters begin at the first `?` or `;`, and the separators `;` and `&` are interchangeable
-  - The scheme and parameter names are case-insensitive
+  - The default port is `5439` instead of PostgreSQL's `5432`.
+  - The default `sslmode` is `verify-full` instead of PostgreSQL's `prefer`.
+  - Parameters begin at the first `?` or `;`, and the separators `;` and `&` are interchangeable.
+  - The scheme and parameter names are case insensitive.
   - `?`, `;`, and `@` must be URL-encoded in the username/password/database,  
-    as well as `/` in the username/password (e.g., `%3B` instead of `;`)
-  - `+` is a literal plus sign, not a space (unlike the JDBC driver)
-  - `jdbc:redshift:iam://` and other `jdbc:` schemes aren't supported
+    as well as `/` in the username/password (e.g., `%3B` instead of `;`).
+  - `+` is a literal plus sign, not a space (unlike the JDBC driver).
+  - `jdbc:redshift:iam://` and other `jdbc:` schemes aren't supported.
   - These JDBC parameter names are translated:
 
     | From JDBC          | To PostgreSQL                              |
@@ -177,4 +177,4 @@ Other drivers below don't require any setup prior to running Versipellis.
 
   - <https://docs.teradata.com/r/Enterprise_IntelliFlex_Lake_VMware/ODBC-Driver-for-Teradata-User-Guide-20.00>
 
-[^1]: Compare <https://docs.aws.amazon.com/redshift/latest/mgmt/jdbc20-configuration-options.html#jdbc20-sslmode-option> with <https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-SSLMODE>
+[^1]: Compare <https://docs.aws.amazon.com/redshift/latest/mgmt/jdbc20-configuration-options.html#jdbc20-sslmode-option> with <https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-SSLMODE>.

@@ -28,7 +28,7 @@ data/
     └── ...
 ```
 
-Subdirectory names and timestamp prefixes in filenames are set in UTC, so they’re unaffected by daylight saving time changes.
+Subdirectory names and timestamp prefixes in filenames are set in UTC, so they're unaffected by daylight saving time changes.
 
 Random suffixes in filenames are random numbers between 0 and $2^{63}$, encoded in base 36 (i.e. up to 13 characters: 0-9 and a-z). This is used to ensure that even identical payloads written at the exact same time won't overwrite each other.
 
@@ -44,7 +44,7 @@ File extensions reflect the file's content:
 
 ## Size Limits
 
-When Versipellis starts, it measures in the background the total size of all the files in the DLQ directory. From then on, it counts its own writes, and re-measures the directory from time to time to notice external changes (e.g., files that you deleted): 7 minutes after changes and new writes, and gradually less often (up to about once an hour) while nothing changes.
+When Versipellis starts, it measures the total size of all the files in the DLQ directory in the background. From then on, it counts its own writes, and re-measures the directory from time to time to notice external changes (e.g., files that you deleted): 7 minutes after changes and new writes, and gradually less often (up to about once an hour) while nothing changes.
 
 By default, it logs a warning when the size reaches 100 MiB, but it doesn't limit the size. See the [configuration reference](./config/dead_letter_queue.md) for details.
 
@@ -54,11 +54,11 @@ If some subdirectories can't be read (e.g., due to their permissions), measureme
 
 ## Replaying Data
 
-- **Duplicates**: the DLQ provides at-least-once semantics. A request that fails after it was sent (e.g., a timeout while waiting for a response) may have been processed by the destination anyway, so replaying it may duplicate it. In the future, Versipellis will annotate such failures with `delivery_uncertain=true`.
-- **Credentials**: redacted values in `.http_req` and `.http_resp` files must be replaced before replaying them.
-- **Lossy files**: `.lossy_ndjson` files are readable, but they may differ from the original data (e.g., invalid UTF-8 characters), and they skip items that can't be encoded at all.
-- **Cleanup**: delete files after replaying them. Versipellis notices the deletions when it re-measures the total size of its directory.
-- **Metadata**: the DLQ doesn't record why each file was written, or where its data came from and was going to - yet (see the [roadmap](./roadmap.md)).
+- **Duplicates:** the DLQ provides at-least-once semantics. A request that fails after it was sent (e.g., a timeout while waiting for a response) may have been processed by the destination anyway, so replaying it may duplicate it. In the future, Versipellis will annotate such failures with `delivery_uncertain=true`.
+- **Credentials:** redacted values in `.http_req` and `.http_resp` files must be replaced before replaying them.
+- **Lossy files:** `.lossy_ndjson` files are readable, but they may differ from the original data (e.g., invalid UTF-8 characters), and they skip items that can't be encoded at all.
+- **Cleanup:** delete files after replaying them. Versipellis notices the deletions when it re-measures the total size of its directory.
+- **Metadata:** the DLQ doesn't record why each file was written, or where its data came from and was going to - yet (see the [roadmap](./roadmap.md)).
 
 ## Shutdown
 

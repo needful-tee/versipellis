@@ -8,7 +8,7 @@ This sub-section can be added to:
 - [HTTP](./receiver/http.md) and [HTTP/3](./receiver/http3.md) receivers
 - [HTTP](./sender/http.md) and [HTTP/3](./sender/http3.md) senders
 
-It is optional for HTTP/1.1 but required for HTTP/2 and HTTP/3, and some fields may be required in some use-cases.
+It is optional for HTTP/1.1 but required for HTTP/2 and HTTP/3, and some fields may be required in some use cases.
 
 ### m/TLS Client (Collector or Sender)
 
@@ -22,13 +22,13 @@ It is optional for HTTP/1.1 but required for HTTP/2 and HTTP/3, and some fields 
 
 `mtls_client_cert_file` - relative or absolute path to the client certificate
 
-- Required for mTLS, must not be specified for regular TLS
+- Required for mTLS, but must not be specified for regular TLS
 - The file must be PEM-encoded and unencrypted
 - Note: HTTP/3 (QUIC) does not support mTLS
 
 `mtls_client_key_file` - relative or absolute path to the client private key
 
-- Required for mTLS, must not be specified for regular TLS
+- Required for mTLS, but must not be specified for regular TLS
 - The file must be PEM-encoded and unencrypted
 - Note: HTTP/3 (QUIC) does not support mTLS
 
@@ -46,7 +46,7 @@ It is optional for HTTP/1.1 but required for HTTP/2 and HTTP/3, and some fields 
 
 `mtls_client_ca_cert_file` - relative or absolute path to the client's **CA** certificate
 
-- Required for mTLS, must not be specified for regular TLS
+- Required for mTLS, but must not be specified for regular TLS
 - The file must be PEM-encoded and unencrypted
 - Note: HTTP/3 (QUIC) does not support mTLS
 

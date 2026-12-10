@@ -12,7 +12,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/needful-tee/versipellis/badge)](https://scorecard.dev/viewer/?uri=github.com/needful-tee/versipellis)
 [![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](https://github.com/needful-tee/versipellis/attestations)
 
-Versipellis (`versi`) is a versatile, scalable tool for transferring and transforming data reliably across services, networks, protocols and formats, without altering the data itself.
+Versipellis (`versi`) is a versatile, scalable tool for transferring and transforming data reliably across services, networks, protocols, and formats - without altering the data itself.
 
 It is an easy-to-use adapter and conduit around data pipelines, sources, and sinks. It can move and restructure data of any shape or size, with adjustable security in transit and at rest - while maintaining strong safeguards against corruption and loss, or latency and crashes under heavy load.
 
@@ -20,13 +20,13 @@ In other words: ["We should take all this data and push it somewhere else!"](htt
 
 [![Let's take all this data, and push it somewhere else](./images/patrick_meme.png)](https://knowyourmeme.com/memes/push-it-somewhere-else-patrick)
 
-The primary design principles of this project are: ease of use, efficiency at scale, security, low footprint, and maintainability.
+The primary design principles of this project are ease of use, efficiency at scale, security, low footprint, and maintainability.
 
 ## Getting Started
 
-1. Choose any of the installation options below
-2. [Quickstart demos & tutorials](./docs/tutorials/README.md)
-3. [Configuration reference](./docs/config/README.md)
+1. Choose an installation option below
+2. Run the [quickstart demos & tutorials](./docs/tutorials/README.md)
+3. Browse the [configuration reference](./docs/config/README.md)
 
 ### Installation Option 1: Docker Image
 

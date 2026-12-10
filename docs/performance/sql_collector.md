@@ -14,10 +14,10 @@ Test: [`BenchmarkCollector`](https://github.com/needful-tee/versipellis/blob/mai
 
 ### Methodology
 
-- Source: SQLite backed by a temporary file, with these parameters
+- Source: SQLite backed by a temporary file, with these parameters:
   - `_journal_mode=OFF` and `_synchronous=OFF` (to avoid unnecessary disk I/O overhead)
   - `mode=ro` (using only read-only connections during benchmark execution)
-- Data: table with variable number of rows (1k / 10k / 100k), where each row contains
+- Data: a table with a variable number of rows (1k / 10k / 100k), where each row contains:
   - 5 `INTEGER` columns (values distributed between 0 and $10^8$)
   - 5 `TEXT` columns (each string's length is 8-12 bytes)
 - Destination: none (rows are discarded immediately after reading)
@@ -56,4 +56,4 @@ go test -bench=Collector -benchtime=1s -cpu=1,2,4,8 -count=10 -run=^$ ./pkg/sql/
 
 :-1: However, note that efficiency does decrease by 1-2% when comparing 100k rows to 10k rows (though still higher than 1k rows). This requires further investigation.
 
-:+1: Most importantly, the efficiency of SQL query execution scales near-linearly with additional cores. This confirms the lack of impactful memory-locking bottlenecks. The plateauing at 8 cores is likely due to testbed limits (Apple M2 Pro P-core vs. E-core topology and SQLite read concurrency contention).
+:+1: Most importantly, the efficiency of SQL query execution scales near-linearly with additional cores. This confirms the lack of impactful memory-locking bottlenecks. The plateauing at 8 cores is likely due to testbed limits (Apple M2 Pro P-core vs. E-core topology and SQLite read-concurrency contention).

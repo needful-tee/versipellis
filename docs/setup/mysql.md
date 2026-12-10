@@ -51,4 +51,4 @@
    \q
    ```
 
-[^1]: See the reference documentation for the [`UUID_TO_BIN()`](https://dev.mysql.com/doc/refman/en/miscellaneous-functions.html#function_uuid-to-bin) function for the meaning of `swap_flag=1`
+[^1]: See the reference documentation for the [`UUID_TO_BIN()`](https://dev.mysql.com/doc/refman/en/miscellaneous-functions.html#function_uuid-to-bin) function for the meaning of `swap_flag=1`.

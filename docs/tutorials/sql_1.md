@@ -2,7 +2,7 @@
 
 This demo shows how to use Versipellis to export or replicate data from SQL-based databases.
 
-To explore more configuration options and details in-depth, see the [configuration reference](../config/README.md), and in particular the [SQL page](../config/collector/sql.md).
+To explore more configuration options and details in depth, see the [configuration reference](../config/README.md), and in particular the [SQL page](../config/collector/sql.md).
 
 ## Run Versipellis
 
@@ -44,7 +44,7 @@ INF starting to execute SQL queries driver=sqlite schedule="TZ=UTC @every 5s"
 
 Our example query (`query = "SELECT ..."`) uses an in-memory instance (`connection = "file::memory:"`) of the SQLite database (`type = "SQLite"`).
 
-For the sake of simplicity, this query doesn't actually read data from a table, it merely returns 2 disjoint rows of fake static data, which Versipellis dumps to Stdout (`destination = "stdout"`), encoded as [NDJSON, a.k.a. JSONL](https://ndjson.com/):
+For the sake of simplicity, this query doesn't actually read data from a table; it merely returns 2 disjoint rows of fake static data, which Versipellis dumps to Stdout (`destination = "stdout"`), encoded as [NDJSON, a.k.a. JSONL](https://ndjson.com/):
 
 ```json
 {"bytes":"abc","nums":123,"objs":"2026-01-02 03:04:05"}

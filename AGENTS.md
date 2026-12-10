@@ -15,9 +15,9 @@ Design priorities: ease of use, efficiency at scale, security, low footprint, an
 
 ### Primary Abstractions
 
-- **Collector**: Pull-based ingress retrieving data from a source server on a schedule or trigger.
-- **Receiver**: Push-based ingress listening for inbound data from source clients.
-- **Sender**: Asynchronous egress pushing data to a destination sink or server.
+- **Collector:** Pull-based ingress retrieving data from a source server on a schedule or trigger.
+- **Receiver:** Push-based ingress listening for inbound data from source clients.
+- **Sender:** Asynchronous egress pushing data to a destination sink or server.
 
 ```text
 Collectors (cron schedule) ──┐
@@ -107,7 +107,7 @@ Documentation:
 
 - Comments must be full grammatically correct sentences, beginning with a capital letter and ending with a period.
 - `//nolint` directives must be specific and followed by a short justification.
-  - **Attention**: `//gosec:disable` directives are not covered by the `nolintlint` check, but should follow the same rules.
+  - **Attention:** `//gosec:disable` directives are not covered by the `nolintlint` check, but should follow the same rules.
 - Comments starting with `TODO`, `BUG`, and `FIXME` may not be merged into the main branch.
 
 Error handling:
@@ -116,7 +116,7 @@ Error handling:
   - Exception 1: if an error really doesn't matter and shouldn't even be logged, avoid lint warnings with `_ = funcName()`.
   - Exception 2: `defer something.Close()` doesn't trigger a lint warning even if `Close()` returns an error.
 - Use `errors.Is` / `errors.As` instead of direct equality or type assertions.
-  - **Attention**: the `errorlint` check doesn't suggest `errors.AsType`, but prefer it over `errors.As` with a target variable.
+  - **Attention:** the `errorlint` check doesn't suggest `errors.AsType`, but prefer it over `errors.As` with a target variable.
 - Wrap errors from external packages with `fmt.Errorf("message: %w", err)`.
   - Exceptions: errors from the `os` and `go-toml` packages are exempt from wrapping.
 
@@ -165,8 +165,8 @@ Testing:
 
 ### Lifecycle and Shutdown
 
-- **Shutdown signal**: SIGINT/SIGTERM cancels the root context and causes the app to enter "lame-duck" mode: graceful completion of work in progress without accepting new work.
-- **Shutdown order**: receivers close in parallel with collectors draining, then all senders close except the Dead-Letter Queue, and the DLQ closes **last**, so it's able to save data that other senders fail to deliver while they close (including the data of their aborted workers).
+- **Shutdown signal:** SIGINT/SIGTERM cancels the root context and causes the app to enter "lame-duck" mode: graceful completion of work in progress without accepting new work.
+- **Shutdown order:** receivers close in parallel with collectors draining, then all senders close except the Dead-Letter Queue, and the DLQ closes **last**, so it's able to save data that other senders fail to deliver while they close (including the data of their aborted workers).
 
 #### `config.State`
 
@@ -177,7 +177,7 @@ Testing:
 - `IfClosingElseLock()` returns `false` **with the read lock still held**: the caller must call `CloseMu.RUnlock()`.
 - **`CloseMu` rules** (senders, receivers, and batcher `guard`s):
   - `BeginClose()` takes the write lock, so it waits for all current readers before any close timeout starts. Senders and receivers register work in `InProgress` only under the read lock, so none can register after `BeginClose()`.
-  - **Nothing under the read lock should block**: it would delay `BeginClose()`, and a pending `Lock()` blocks new readers. Only check and register work under it; encode and serialize in the registered goroutines. HTTP bodies are fully buffered before `Send()`, so reading them is never network I/O.
+  - **Nothing under the read lock should block:** it would delay `BeginClose()`, and a pending `Lock()` blocks new readers. Only check and register work under it; encode and serialize in the registered goroutines. HTTP bodies are fully buffered before `Send()`, so reading them is never network I/O.
   - The one exception is `stdout`, which writes inline (it's only for demos and manual testing, and logs share the same stream anyway), so a stalled stdout pipe may block collectors and their shutdown.
   - **Never acquire the read lock recursively** (e.g., in dispatch functions, which already run under that of `Send()` or `guard`): it may deadlock with a pending `Lock()`.
 
@@ -224,18 +224,18 @@ Data that a sender accepted but can't deliver goes to its fallback sender via `d
 
 ### Concurrency
 
-- **Detached lifecycles**: when passing a context to a function that may outlive the caller's context (e.g., `Sender.Send()`, `Batcher.Add*()`, and `Batcher.Flush()` compared to their callers), the **target method** is responsible for replacing `ctx` with `context.WithoutCancel(ctx)`, when it keeps the context after returning.
-- **Concurrency limits**:
+- **Detached lifecycles:** when passing a context to a function that may outlive the caller's context (e.g., `Sender.Send()`, `Batcher.Add*()`, and `Batcher.Flush()` compared to their callers), the **target method** is responsible for replacing `ctx` with `context.WithoutCancel(ctx)`, when it keeps the context after returning.
+- **Concurrency limits:**
   - Collectors and senders should support this as a configurable option, with reasonable defaults and guardrails.
   - **Collectors skip** excess operations instead of catching up.
-  - **Senders queue** excess operations (without blocking), they never reject/drop operations (until shutdown, when pending operations are sent to the sender's fallback, see [Graceful Rejection](#graceful-rejection)).
+  - **Senders queue** excess operations (without blocking); they never reject/drop operations (until shutdown, when pending operations are sent to the sender's fallback; see [Graceful Rejection](#graceful-rejection)).
 
 ### Data Flow (`pkg/flow`)
 
 - Data is always passed in `Chunk`s: flat (never nested), homogeneous slices of recognized item types (`flow.Item`, depending on the source and optional formatting of the data). When passing a single item, it still needs to be wrapped.
 - Chunks and items in chunks must never be `nil`, and empty items and payloads should be ignored.
 - **Structured data** has two chunk types: `JSON` (valid JSON objects, kept verbatim) and `Rows` (tabular data, e.g., SQL results, with column names shared per result-set and typed values). Senders encode them only when sending.
-- **Ownership**:
+- **Ownership:**
   - `Batcher.AddItem()` takes ownership of the item provided to it.
   - `Batcher.AddChunk()` and `Sender.Send()` take ownership of both the chunk/slice and the items it contains.
   - Callers must never modify or reuse them afterwards.
@@ -286,26 +286,26 @@ Data that a sender accepted but can't deliver goes to its fallback sender via `d
 
 ### HTTP
 
-- **HTTP transport caching**: via `pkg/cache.FastCache`, keyed by a composite `transportID` built from the TLS config checksum, max header size, and timeout.
+- **HTTP transport caching:** via `pkg/cache.FastCache`, keyed by a composite `transportID` built from the TLS config checksum, max header size, and timeout.
   - Any setting that affects transport behavior **must** be added to that key, or clients with different settings will silently share a transport.
-- **Retries**: POST and PATCH have no retries unless configured explicitly, because they may not be idempotent. Other methods default to exponential backoff (3 attempts, 1s interval, 20s cap). Once closing, senders stop retrying, and `State.Closing` interrupts their backoffs.
-- **Body reuse for retries**: received requests get a `GetBody` function, and collected responses wrap their body in `reusableBody` (the `bodyProvider` interface), so retries don't copy large payloads. Keep this zero-copy path.
-- **Memory**: work registered for retries can live for many seconds, so after encoding a payload, release references to the original items (e.g., `data, encode = nil, nil` in captured variables) so only the encoded body stays in memory.
-- **Receiver responses**: `readRequest()` writes only error statuses; `ServeHTTP()` writes the success status (`202`) after processing the body, so it can still reject it.
+- **Retries:** POST and PATCH have no retries unless configured explicitly, because they may not be idempotent. Other methods default to exponential backoff (3 attempts, 1s interval, 20s cap). Once closing, senders stop retrying, and `State.Closing` interrupts their backoffs.
+- **Body reuse for retries:** received requests get a `GetBody` function, and collected responses wrap their body in `reusableBody` (the `bodyProvider` interface), so retries don't copy large payloads. Keep this zero-copy path.
+- **Memory:** work registered for retries can live for many seconds, so after encoding a payload, release references to the original items (e.g., `data, encode = nil, nil` in captured variables) so only the encoded body stays in memory.
+- **Receiver responses:** `readRequest()` writes only error statuses; `ServeHTTP()` writes the success status (`202`) after processing the body, so it can still reject it.
 - Payload types that the HTTP sender supports: `[]byte` (with auto-detected MIME content type), `*http.Request` (from receivers), `*http.Response` (from collectors), and `JSON` objects and `Rows` (batched and encoded in the resolved format, see the [Formatting](#formatting-pkgcodec) section).
 
 ### Authentication (`pkg/auth`)
 
-- **Initial OAuth flow**: `Config.DoInitialOAuthFlow()` runs once, during `Collector.Start()` and `NewSender()` (a no-op for non-OAuth configs). A failure fails the component's startup. Either way it then clears the parsed configuration and keeps only the runtime token state.
-  - **Intended**: the flow blocks (up to the OAuth client's timeout) and makes network calls while senders are initialized sequentially. This is acceptable because OAuth senders are expected to be very few, and a failed initial flow is deliberately fatal rather than lazy.
-  - **Intended**: `initSenders()`, `initCollectors()`, and `initReceivers()` run before `waitForInterrupt()` installs the signal handler, so Ctrl-C during initialization uses Go's default behavior and kills the process immediately. That's why a blocked initial flow needs no cancellation of its own.
+- **Initial OAuth flow:** `Config.DoInitialOAuthFlow()` runs once, during `Collector.Start()` and `NewSender()` (a no-op for non-OAuth configs). A failure fails the component's startup. Either way it then clears the parsed configuration and keeps only the runtime token state.
+  - **Intended:** the flow blocks (up to the OAuth client's timeout) and makes network calls while senders are initialized sequentially. This is acceptable because OAuth senders are expected to be very few, and a failed initial flow is deliberately fatal rather than lazy.
+  - **Intended:** `initSenders()`, `initCollectors()`, and `initReceivers()` run before `waitForInterrupt()` installs the signal handler, so Ctrl-C during initialization uses Go's default behavior and kills the process immediately. That's why a blocked initial flow needs no cancellation of its own.
   - **Authorization Code flows** are serialized by a package-level mutex, held from listening until the callback webhook shuts down, because collectors start concurrently: so they can share the same callback address (the redirect URL registered with the identity provider), and the user sees one browser login at a time. `CallbackTimeout` starts only after the mutex is acquired. Other grant types run concurrently.
-- **Token requests**: they use a long-running context detached from request and shutdown cancellation (`execCtx` for collectors, `context.WithoutCancel` for senders), so they're bounded only by the OAuth HTTP client's timeout (never 0, at most `CloseTimeout`). The Authorization Code exchange and JWT Bearer token requests are also capped at `auth.RequestTimeout` per attempt.
+- **Token requests:** they use a long-running context detached from request and shutdown cancellation (`execCtx` for collectors, `context.WithoutCancel` for senders), so they're bounded only by the OAuth HTTP client's timeout (never 0, at most `CloseTimeout`). The Authorization Code exchange and JWT Bearer token requests are also capped at `auth.RequestTimeout` per attempt.
   - `NewSender()` wraps its context in `context.WithoutCancel()` on purpose: the token source keeps the context for later refreshes, so it must outlive the caller (see [Concurrency](#concurrency)).
 - **`oauthClient()`** (in `pkg/http/client.go`): it deliberately ignores the component's own TLS settings (system CAs, no mTLS, no HTTP/3), because identity providers are usually unrelated to the destination server, and it refuses redirects that downgrade the scheme, change the host, or that aren't 307/308 for POST.
-- **`SetHeader()`**: it clones the headers and injects the auth header per request. Its errors are converted into retryable error responses by `authErrorResponse()` in `pkg/http/client.go` (before anything is sent), subject to the component's configured retries. When the request's own context ends first, callers stop waiting but the token request continues in the background.
-  - **Intended**: POST and PATCH have no retries unless configured explicitly (see [HTTP](#http)), and that applies to token failures too, even though nothing was sent. Such requests aren't retried at the HTTP layer; senders pass their data to the fallback (DLQ), and collectors wait for their next scheduled run.
-- **`sharedTokenSource`**: it shares one in-flight token request (`singleflight`) and its error among all concurrent callers, and serves valid tokens lock-free. Don't replace it with a bare `oauth2.TokenSource`, which serializes callers behind its lock and doesn't cache errors.
+- **`SetHeader()`:** it clones the headers and injects the auth header per request. Its errors are converted into retryable error responses by `authErrorResponse()` in `pkg/http/client.go` (before anything is sent), subject to the component's configured retries. When the request's own context ends first, callers stop waiting but the token request continues in the background.
+  - **Intended:** POST and PATCH have no retries unless configured explicitly (see [HTTP](#http)), and that applies to token failures too, even though nothing was sent. Such requests aren't retried at the HTTP layer; senders pass their data to the fallback (DLQ), and collectors wait for their next scheduled run.
+- **`sharedTokenSource`:** it shares one in-flight token request (`singleflight`) and its error among all concurrent callers, and serves valid tokens lock-free. Don't replace it with a bare `oauth2.TokenSource`, which serializes callers behind its lock and doesn't cache errors.
 
 ### SQL
 
@@ -321,7 +321,7 @@ Data that a sender accepted but can't deliver goes to its fallback sender via `d
 
 The DLQ is the last resort for data that a component accepted but can't deliver (see [Graceful Rejection](#graceful-rejection)). Its internals (write path, encoding, size accounting) are documented in `pkg/dest/dlq.go` and [`docs/dead_letter_queue.md`](./docs/dead_letter_queue.md). Rules for components that use it:
 
-- **Getting it**: `NewBaseCollector()` and `NewBaseReceiver()` set `Fallback` to the DLQ's `Send()`, and senders receive the DLQ in their constructor. It's `nil` when there's no DLQ (e.g., in tests), so always call it via `deadLetter()` (`pkg/http/format.go`), which falls back to `dest.Discard` and returns the name for the `fallback` log attribute.
-- **What to pass**: any `flow.Chunk`, with the component's format. Structured data is encoded in that format, blobs get it as their file extension, and HTTP requests/responses are written as-is (pass `codec.FormatDefault`). The DLQ takes ownership, closes HTTP bodies, and redacts sensitive headers and query parameters itself, so don't redact before passing data.
-- **Fire and forget**: `Send()` never blocks and never reports back. It may discard data (when `max_size` is reached, after a write's last retry, or after the DLQ closed, including writes that were still waiting for its initial size measurement), always with a log message. So producers log their own rejection (with the `fallback` attribute), which is also the only record of *why* data was dead-lettered (DLQ files don't record it yet, see roadmap), and never retry through the DLQ.
-- **Lifecycle**: it starts before, and closes after, every other component. Producers that outlive their own close timeouts may call `Send()` after it closed, which then discards the data with a warning. That's rare in practice: DLQ writes take milliseconds compared to its 1-second timeout, and the process exits as soon as the DLQ is closed.
+- **Getting it:** `NewBaseCollector()` and `NewBaseReceiver()` set `Fallback` to the DLQ's `Send()`, and senders receive the DLQ in their constructor. It's `nil` when there's no DLQ (e.g., in tests), so always call it via `deadLetter()` (`pkg/http/format.go`), which falls back to `dest.Discard` and returns the name for the `fallback` log attribute.
+- **What to pass:** any `flow.Chunk`, with the component's format. Structured data is encoded in that format, blobs get it as their file extension, and HTTP requests/responses are written as-is (pass `codec.FormatDefault`). The DLQ takes ownership, closes HTTP bodies, and redacts sensitive headers and query parameters itself, so don't redact before passing data.
+- **Fire and forget:** `Send()` never blocks and never reports back. It may discard data (when `max_size` is reached, after a write's last retry, or after the DLQ closed, including writes that were still waiting for its initial size measurement), always with a log message. So producers log their own rejection (with the `fallback` attribute), which is also the only record of *why* data was dead-lettered (DLQ files don't record it yet, see roadmap), and never retry through the DLQ.
+- **Lifecycle:** it starts before, and closes after, every other component. Producers that outlive their own close timeouts may call `Send()` after it closed, which then discards the data with a warning. That's rare in practice: DLQ writes take milliseconds compared to its 1-second timeout, and the process exits as soon as the DLQ is closed.

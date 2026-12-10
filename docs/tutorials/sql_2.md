@@ -2,15 +2,15 @@
 
 This tutorial is a continuation of the [SQL data collection](./sql_1.md) demo. It's essentially the same, but it shows you how to use real databases instead of SQLite, albeit with the simplest possible setup.
 
-To explore more configuration options and details in-depth, see the [configuration reference](../config/README.md), and in particular the [SQL page](../config/collector/sql.md). See also these [basic setup guides](../setup/README.md).
+To explore more configuration options and details in depth, see the [configuration reference](../config/README.md), and in particular the [SQL page](../config/collector/sql.md). See also these [basic setup guides](../setup/README.md).
 
-## Prerequisite: Comment-Out SQLite
+## Prerequisite: Comment Out SQLite
 
-Comment-out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`](https://github.com/needful-tee/versipellis/blob/main/config/sql_queries.toml#L6-L9).
+Comment out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`](https://github.com/needful-tee/versipellis/blob/main/config/sql_queries.toml#L6-L9).
 
 ## MariaDB
 
-1. [Basic setup instructions for this database](../setup/mariadb.md)
+1. Follow the [basic setup instructions for this database](../setup/mariadb.md)
 
 2. Uncomment this block in the file [`config/sql_queries.toml`](https://github.com/needful-tee/versipellis/blob/main/config/sql_queries.toml#L11-L14):
 
@@ -29,7 +29,7 @@ Comment-out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`]
 
 ## MySQL
 
-1. [Basic setup instructions for this database](../setup/mysql.md)
+1. Follow the [basic setup instructions for this database](../setup/mysql.md)
 
 2. Uncomment this block in the file [`config/sql_queries.toml`](https://github.com/needful-tee/versipellis/blob/main/config/sql_queries.toml#L16-L19):
 
@@ -48,7 +48,7 @@ Comment-out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`]
 
 ## Oracle Database
 
-1. [Basic setup instructions for this database](../setup/oracle.md)
+1. Follow the [basic setup instructions for this database](../setup/oracle.md)
 
 2. Uncomment this block in the file [`config/sql_queries.toml`](https://github.com/needful-tee/versipellis/blob/main/config/sql_queries.toml#L21-L24):
 
@@ -67,7 +67,7 @@ Comment-out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`]
 
 ## PostgreSQL
 
-1. [Basic setup instructions for this database](../setup/postgresql.md)
+1. Follow the [basic setup instructions for this database](../setup/postgresql.md)
 
 2. Uncomment this block in the file [`config/sql_queries.toml`](https://github.com/needful-tee/versipellis/blob/main/config/sql_queries.toml#L26-L31):
 
@@ -82,10 +82,10 @@ Comment-out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`]
 
 3. Set the value of the `connection` string field to either of these equivalent options:
 
-   - Key-value pairs format: `"host=localhost dbname=versi_db user=larry passfile=config/.pgpass"`
+   - Key-value pair format: `"host=localhost dbname=versi_db user=larry passfile=config/.pgpass"`
    - URI format: `"postgres://larry@localhost/versi_db?passfile=config/.pgpass"`
 
-4. Remove the `.example` suffix from the name of the file [`config/.pgpass.example`](https://github.com/needful-tee/versipellis/blob/main/config/.pgpass.example), and restrict access to it:
+4. Remove the `.example` suffix from the name of the file [`config/.pgpass.example`](https://github.com/needful-tee/versipellis/blob/main/config/.pgpass.example) and restrict access to it:
 
    ```shell
    mv config/.pgpass.example config/.pgpass
@@ -99,7 +99,7 @@ Comment-out the SQLite block (lines 6-9) in the file [`config/sql_queries.toml`]
    ```
 
 > [!NOTE]
-> This PostgreSQL example is different from the others in this page: it shows how to configure a connection more securely, without exposing the password in the TOML configuration file. The next tutorials expand on this topic.
+> This PostgreSQL example is different from the others on this page: it shows how to configure a connection more securely, without exposing the password in the TOML configuration file. The next tutorials expand on this topic.
 
 ## Next Steps
 

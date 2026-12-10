@@ -51,4 +51,4 @@
    \q
    ```
 
-[^1]: The [`UUID_v4()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v4) function is available since MariaDB 11.7
+[^1]: The [`UUID_v4()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v4) function is available since MariaDB 11.7.
