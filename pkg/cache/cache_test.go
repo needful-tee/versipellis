@@ -382,8 +382,9 @@ func TestCacheIteration(t *testing.T) {
 				// Wait until half of the items should be expired, if there are any.
 				synctest.Sleep(time.Duration(tt.size/2)*time.Second + time.Nanosecond)
 
-				got, want := 0, tt.size/2
-				fname := ""
+				var got int
+				want := tt.size / 2
+				var fname string
 				if tt.keys {
 					got = len(c.Keys())
 					fname = "Cache.Keys()"

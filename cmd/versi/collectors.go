@@ -14,7 +14,7 @@ import (
 
 type collector interface {
 	Base() *config.BaseCollector
-	Start(context.Context) bool
+	Start(ctx context.Context) bool
 	Done() <-chan struct{}
 }
 

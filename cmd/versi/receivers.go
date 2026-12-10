@@ -12,8 +12,8 @@ import (
 
 type receiver interface {
 	Base() *config.BaseReceiver
-	Start(context.Context) bool
-	Close(context.Context)
+	Start(ctx context.Context) bool
+	Close(ctx context.Context)
 }
 
 // initReceivers initializes, starts, and returns all the receivers that are defined in the
