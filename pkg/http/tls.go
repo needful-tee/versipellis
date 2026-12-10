@@ -45,7 +45,7 @@ func loadClientTLSConfig(rawCfg any, httpVer string) (*tls.Config, string, error
 	if t.MinVersion, err = parseTLSMinVersion(config.Value(cfg, "min_version", defaultTLSMinVersion), httpVer); err != nil {
 		return nil, "", err
 	}
-	t.InsecureSkipVerify = parseTLSDontVerifyForClients(cfg)
+	t.InsecureSkipVerify = parseTLSDontVerifyForClients(cfg) //gosec:disable G402 // Discouraged but configurable by design.
 	_, _ = fmt.Fprintf(hash, "%d\x00%t\x00", t.MinVersion, t.InsecureSkipVerify)
 
 	// Optional TLS server CA certificate.
