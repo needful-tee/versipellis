@@ -8,7 +8,7 @@ linters:
     - ineffassign
     - staticcheck
     - unused
-  
+
     # Autofix
     - copyloopvar
     - dupword
@@ -99,8 +99,7 @@ linters:
     errcheck:
       check-type-assertions: true
       exclude-functions:
-        - encoding/json/v2.Marshal
-        - encoding/json/v2.Unmarshal
+        - encoding/json/v2.MarshalEncode
     errchkjson:
       check-error-free-encoding: true
     goconst:
@@ -120,6 +119,7 @@ linters:
       scope: all
       capital: true
       exclude:
+        - "^BUG:"
         - "^FIXME:"
         - "^TODO:"
     govet:
