@@ -1,4 +1,4 @@
-FROM ghcr.io/goreleaser/goreleaser-cross:latest@sha256:f287f86c413f2cd3cb8ecc6dbb0d942ce55f2da4b34f6322f75fe62e32be1c5b
+FROM ghcr.io/goreleaser/goreleaser-cross:latest@sha256:91549420904aa33c337c1a7f80158fae9fb37e810ec6bb77abf0a65e87ff51a4
 
 # On (& for) Linux: install unixODBC headers and libs for both amd64 and arm64.
 
