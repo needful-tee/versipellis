@@ -1,4 +1,4 @@
-// Package http enhances Go's standard HTTP library with extra built-in features
-// and guardrails for high-performance production environments. It provides generic
-// HTTP functionality that emphasizes robustness, scalability, and security.
+// Package http provides generic HTTP client and server functionality that emphasizes robustness,
+// scalability, and security. It enhances Go's standard HTTP library with extra built-in features,
+// guardrails, and best practices for high-performance production environments.
 package http
