@@ -6,6 +6,10 @@ Versipellis (`versi`) transfers and transforms data across services, networks, p
 
 Design priorities: ease of use, efficiency at scale, security, low footprint, and maintainability.
 
+## Keeping This File Useful
+
+Update this file in the same change that makes one of its statements wrong or stale, or that adds an invariant a newcomer couldn't infer from the code. Keep it short. Prefer a pointer to the code over a description of it.
+
 ### User Documentation
 
 - [`README.md`](./README.md)
@@ -30,7 +34,7 @@ Receivers (HTTP servers) ────┘
 | Directory | Purpose |
 | :-- | :-- |
 | `cmd/versi` | CLI entry point, flag parsing, OS signal handling, lifecycle orchestration |
-| `pkg/config` | TOML config parsing & validation, `BaseCollector`, `BaseReceiver`, `Sender`, `State` |
+| `pkg/config` | TOML configuration and `State` types, file parsing, and validation |
 | `pkg/auth` | Configurable HTTP authentication and authorization for collectors and senders |
 | `pkg/http` | Ingress and egress over HTTP/1.1, HTTP/2, and HTTP/3 with TLS/mTLS |
 | `pkg/sql` | SQL collectors supporting various relational databases |
