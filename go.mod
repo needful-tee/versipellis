@@ -3,7 +3,7 @@ module needful-t.ee/versipellis
 go 1.27
 
 require (
-	github.com/SAP/go-hdb v1.23.2
+	github.com/SAP/go-hdb v1.23.3
 	github.com/alexbrainman/odbc v0.0.0-20250601004241-49e6b2bc0cf0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/godror/godror v0.54.0
@@ -13,11 +13,11 @@ require (
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/quic-go/quic-go v0.66.0
-	github.com/snowflakedb/gosnowflake/v2 v2.4.0
-	golang.org/x/net v0.63.0
+	github.com/snowflakedb/gosnowflake/v2 v2.4.1
+	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -81,10 +81,10 @@ require (
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20261118215729-2791e4028fd4 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	modernc.org/libc v1.82.2 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
