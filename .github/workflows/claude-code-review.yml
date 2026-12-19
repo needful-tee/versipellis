@@ -57,7 +57,7 @@ jobs:
           version: latest
           install-only: true
       - name: Install gopls
-        run: go install golang.org/x/tools/gopls@1f9922d1dcc5836d5c5bcb552c8fed230f885372 # v0.24.0 (not updated by Dependabot)
+        run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0 (not updated by Dependabot)
       - name: Prepare Go sources
         id: go-env
         run: |
