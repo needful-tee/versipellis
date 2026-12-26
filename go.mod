@@ -3,7 +3,7 @@ module needful-t.ee/versipellis
 go 1.27
 
 require (
-	github.com/SAP/go-hdb v1.23.3
+	github.com/SAP/go-hdb v1.24.0
 	github.com/alexbrainman/odbc v0.0.0-20250601004241-49e6b2bc0cf0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/godror/godror v0.54.0
@@ -12,7 +12,7 @@ require (
 	github.com/lmittmann/tint v1.2.1
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/quic-go/quic-go v0.66.0
+	github.com/quic-go/quic-go v0.67.0
 	github.com/snowflakedb/gosnowflake/v2 v2.4.1
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
